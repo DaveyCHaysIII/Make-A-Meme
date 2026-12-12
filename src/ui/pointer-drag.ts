@@ -55,7 +55,9 @@ export function trackPointerDrag(down: PointerEvent, h: PointerDragHandlers): vo
   const onUp = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
     stop();
-    if (dragging) h.end(e.clientX, e.clientY);
+    if (!dragging) return;
+    swallowNextClick();
+    h.end(e.clientX, e.clientY);
   };
   const onCancel = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
@@ -73,6 +75,21 @@ export function trackPointerDrag(down: PointerEvent, h: PointerDragHandlers): vo
   window.addEventListener("pointerup", onUp, true);
   window.addEventListener("pointercancel", onCancel, true);
   window.addEventListener("keydown", onKey, true);
+}
+
+/**
+ * A drag's release would also click the pressed element (it holds pointer capture), so
+ * selecting a Files entry would undo the selection the drop just made. Swallow that click.
+ */
+function swallowNextClick(): void {
+  const swallow = (e: MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+  };
+  // A click, if one comes, comes before the next press; if none came, stop waiting then.
+  const stopWaiting = () => window.removeEventListener("click", swallow, true);
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  window.addEventListener("pointerdown", stopWaiting, { capture: true, once: true });
 }
 
 /** The element under a client point that matches `selector`, if any. */

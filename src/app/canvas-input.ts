@@ -219,6 +219,8 @@ export function attachCanvasInput(
     drop: (files, x, y) => {
       onDragFiles(false);
       if (inArea(x, y)) void editor.import(files, { at: dropPoint({ clientX: x, clientY: y }) });
+      // Onto the Layers panel: placed as a layer, centred, as when dropped on Windows.
+      else if (document.elementFromPoint(x, y)?.closest('[data-testid="layers-panel"]')) void editor.import(files, {});
       else void editor.import(files);
     },
   });
@@ -239,7 +241,7 @@ export function attachCanvasInput(
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
-  // Files dropped anywhere else (tool bar, Layers panel) go to the Files panel. Without this
+  // Files dropped anywhere else (tool bar, status bar) go to the Files panel. Without this
   // the webview would open the file itself and replace the app.
   window.addEventListener("pointerdown", onWindowPointerDown, true);
   window.addEventListener("dragover", onWindowDragOver);

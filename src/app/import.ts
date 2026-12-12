@@ -49,7 +49,8 @@ export async function importToLibrary(
       // Thumbnails are cosmetic: generate them without holding up the import.
       makeThumbnail(bitmap)
         .then((url) => {
-          library.setThumb(entry.id, url);
+          // Removed before its thumbnail was ready: nothing will show or free it.
+          if (!library.setThumb(entry.id, url)) return URL.revokeObjectURL(url);
           onThumb();
         })
         .catch(() => {});

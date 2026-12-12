@@ -246,3 +246,24 @@ describe("coalescing", () => {
     expect(h.doc.layers[0]?.opacity).toBe(0.9);
   });
 });
+
+describe("History.references", () => {
+  it("counts images in the document and in steps reachable by undo or redo", () => {
+    const h = new History(EMPTY_DOC);
+    expect(h.references("img-a")).toBe(false);
+    h.execute(importImageCommand(bare));
+    const id = h.doc.layers[0]!.id;
+    expect(h.references("img-a")).toBe(true);
+    // Deleted, but undo can bring it back.
+    h.execute(removeLayerCommand(id));
+    expect(h.doc.layers).toHaveLength(0);
+    expect(h.references("img-a")).toBe(true);
+    // Undone back to the start: redo can still bring it back.
+    h.undo();
+    h.undo();
+    expect(h.references("img-a")).toBe(true);
+    // A new step discards redo; nothing can reach the image now.
+    h.execute(importImageCommand({ ...bare, id: "b", imageId: "img-b" }));
+    expect(h.references("img-a")).toBe(false);
+  });
+});

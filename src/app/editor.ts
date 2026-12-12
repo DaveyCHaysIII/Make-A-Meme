@@ -76,6 +76,8 @@ export class Editor {
   /** While true the view re-fits on resize and when the canvas size changes. */
   private fitting = true;
   private _selected: LayerId | null = null;
+  /** A selected Files panel entry. Only one thing is selected at a time: a file or a layer. */
+  private _selectedFile: string | null = null;
   private _tool: ToolId = "move";
   private _preview: Doc | null = null;
   private _panelsHidden = false;
@@ -142,6 +144,10 @@ export class Editor {
     return this._selected;
   }
 
+  get selectedFileId(): string | null {
+    return this._selectedFile;
+  }
+
   get selectedLayer(): Layer | undefined {
     return this._selected ? findLayer(this.displayDoc, this._selected) : undefined;
   }
@@ -206,7 +212,8 @@ export class Editor {
   }
 
   select(id: LayerId | null): void {
-    if (id === this._selected) return;
+    this._selectedFile = null;
+    if (id === this._selected) return this.emit();
     this.scissors.cancel();
     this._selected = id && findLayer(this.doc, id) ? id : null;
     this.history.breakCoalescing();
@@ -295,6 +302,40 @@ export class Editor {
     return result;
   }
 
+  /** Selects a Files panel entry (and no layer), so Delete removes it. */
+  selectFile(fileId: string | null): void {
+    const id = fileId && this.files.get(fileId) ? fileId : null;
+    if (id) this.select(null);
+    this._selectedFile = id;
+    this.emit();
+  }
+
+  /**
+   * Removes a file from the Files panel. Layers already placed from it keep their image;
+   * its pixels are freed once nothing, including undo and redo, uses them.
+   */
+  removeFile(fileId: string | null = this._selectedFile): void {
+    if (!fileId) return;
+    const list = this.files.list;
+    const i = list.findIndex((f) => f.id === fileId);
+    const file = this.files.remove(fileId);
+    if (!file) return;
+    if (this.history.references(file.imageId)) {
+      // Layers placed from it still show its thumbnail; keep it until their image is freed.
+      if (file.thumbUrl && !this.imageThumbs.has(file.imageId)) this.imageThumbs.set(file.imageId, file.thumbUrl);
+      else if (file.thumbUrl) URL.revokeObjectURL(file.thumbUrl);
+    } else {
+      if (file.thumbUrl) URL.revokeObjectURL(file.thumbUrl);
+      this.releaseImages([file.imageId]);
+    }
+    if (this._selectedFile === fileId) {
+      const rest = this.files.list;
+      this._selectedFile = rest[Math.min(i, rest.length - 1)]?.id ?? null;
+    }
+    this._message = `Removed ${file.name} from Files`;
+    this.emit();
+  }
+
   placeFile(fileId: string, at?: { x: number; y: number }): void {
     const file = this.files.get(fileId);
     if (file) this.placeFiles([file], at);
@@ -330,6 +371,7 @@ export class Editor {
     );
     this.commit(commands.length === 1 ? commands[0]! : compositeCommand(`Place ${commands.length} images`, commands));
     this._selected = this.doc.layers.at(-1)?.id ?? null;
+    this._selectedFile = null;
     this.emit();
   }
 

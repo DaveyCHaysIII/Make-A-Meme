@@ -18,7 +18,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Mouse wheel", action: "Zoom toward the cursor" },
   { keys: "Space+drag / middle-drag", action: "Pan" },
   { keys: "Ctrl+J", action: "Duplicate layer" },
-  { keys: "Delete", action: "Delete layer" },
+  { keys: "Delete", action: "Delete the selected layer or file" },
   { keys: "Ctrl+] / Ctrl+[", action: "Move layer up / down" },
   { keys: "Arrows (Shift: 10 px)", action: "Nudge layer" },
   { keys: "Tab", action: "Show / hide panels" },
@@ -82,7 +82,8 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       editor.togglePanels();
     } else if (e.key === "Delete" || e.key === "Backspace") {
       handled();
-      editor.deleteLayer();
+      if (editor.selectedFileId) editor.removeFile();
+      else editor.deleteLayer();
     } else if (e.key.startsWith("Arrow")) {
       if (!editor.selectedId) return;
       handled();

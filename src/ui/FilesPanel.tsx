@@ -64,9 +64,10 @@ export function FilesPanel({ editor }: { editor: Editor }) {
           {files.map((f) => (
             <li
               key={f.id}
-              class="file"
+              class={`file${f.id === editor.selectedFileId ? " selected" : ""}`}
               data-testid="file-item"
-              title={`${f.name} · ${f.width}×${f.height}\nDouble-click or drag onto the canvas to add as a layer`}
+              title={`${f.name} · ${f.width}×${f.height}\nDouble-click or drag onto the canvas to add as a layer; Delete removes it`}
+              onClick={() => editor.selectFile(f.id)}
               onDblClick={() => editor.placeFile(f.id)}
               onPointerDown={(e) =>
                 trackPointerDrag(e, {

@@ -144,7 +144,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .panel-empty { margin: 16px 12px; color: var(--muted); line-height: 1.4; }
 
-.files.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
+.files.dropping, .layers.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
 
 .file-list, .layer-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; }
 .file-list { flex: 1; }
@@ -153,12 +153,14 @@ button, input, select { font: inherit; color: inherit; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px;
+  padding: 3px;
+  border: 1px solid transparent;
   border-radius: 6px;
   cursor: grab;
 }
 
 .file:hover { background: var(--panel-2); }
+.file.selected { background: var(--accent-soft); border-color: var(--accent); }
 .file-meta { display: flex; flex-direction: column; min-width: 0; }
 .file-name, .layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

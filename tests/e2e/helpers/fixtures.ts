@@ -33,6 +33,9 @@ export function rings(size: number): RawImage {
 export async function openApp(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.getByTestId("status")).toHaveAttribute("data-gl", "ok");
+  // The status bar is drawn before the keyboard shortcuts are attached; a Ctrl+O sent in
+  // between was lost and the test timed out waiting for the file dialog.
+  await expect(page.locator("html")).toHaveAttribute("data-ready", "true");
 }
 
 export function hooks(page: Page) {

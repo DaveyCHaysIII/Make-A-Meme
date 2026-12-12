@@ -1,6 +1,7 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Editor } from "../app/editor";
 import { BLEND_MODES, type BlendMode, type Layer } from "../model/document";
+import { onNativeFileHover } from "../platform/drop";
 import { Icon } from "./icons";
 import { hitTest, trackPointerDrag } from "./pointer-drag";
 
@@ -9,9 +10,42 @@ export function LayersPanel({ editor }: { editor: Editor }) {
   // Topmost first, as in every image editor.
   const rows = doc.layers.map((layer, index) => ({ layer, index })).reverse();
   const [dragOver, setDragOver] = useState<number | null>(null);
+  // A photo dragged in from the desktop: highlight the panel, and place it as a layer on drop.
+  const [dropping, setDropping] = useState(false);
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  // Linux: desktop drags arrive natively, not as drag events (src/platform/drop.ts). The drop
+  // itself is placed by canvas-input; here we only show the highlight.
+  useEffect(
+    () =>
+      onNativeFileHover({
+        over: (x, y) => setDropping(hitTest(x, y, '[data-testid="layers-panel"]') !== null),
+        leave: () => setDropping(false),
+      }),
+    [],
+  );
 
   return (
-    <aside class="panel layers" data-testid="layers-panel">
+    <aside
+      class={`panel layers${dropping ? " dropping" : ""}`}
+      data-testid="layers-panel"
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        // dragleave also fires when moving onto a child; only clear when leaving the panel.
+        const to = e.relatedTarget as Node | null;
+        if (!to || !e.currentTarget.contains(to)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDropping(false);
+        void editor.import(Array.from(e.dataTransfer?.files ?? []), {});
+      }}
+    >
       <div class="panel-head">
         <h2>Layers</h2>
         <button class="icon-btn" title="Duplicate layer (Ctrl+J)" data-testid="duplicate-layer" disabled={!editor.selectedId} onClick={() => editor.duplicateLayer()}>
@@ -44,6 +78,8 @@ export function LayersPanel({ editor }: { editor: Editor }) {
                   end: (x, y) => {
                     setDragOver(null);
                     const to = rowAt(x, y);
+                    // The dragged layer ends up selected, as a click on it would.
+                    editor.select(layer.id);
                     if (to !== null && to !== index) editor.reorderLayer(layer.id, to);
                   },
                   cancel: () => setDragOver(null),

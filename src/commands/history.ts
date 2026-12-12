@@ -139,6 +139,11 @@ export class History {
     this.release(ids.filter((id) => !keep.has(id)));
   }
 
+  /** Whether the current document, or any state reachable by undo/redo, uses this image. */
+  references(id: ImageId): boolean {
+    return referencedImages(this.current).has(id) || this.allIntroduced().has(id);
+  }
+
   private allIntroduced(): Set<ImageId> {
     return new Set([...this.undoStack, ...this.redoStack].flatMap((c) => c.introduces ?? []));
   }

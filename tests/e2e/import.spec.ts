@@ -75,12 +75,41 @@ test("dropping into an empty canvas makes the first file the canvas", async ({ p
 
 test("files dropped outside the canvas and Files panel still go to the Files panel", async ({ page }) => {
   await openWithDialog(page, [await pngFile(page, "bg.png", 100, 100)]);
-  for (const target of ["toolbar", "layers-panel", "status"]) {
+  for (const target of ["toolbar", "status"]) {
     await dropFiles(page, target, [await pngFile(page, `${target}.png`, 10, 10)]);
   }
-  await expect(page.getByTestId("file-item")).toHaveCount(4);
+  await expect(page.getByTestId("file-item")).toHaveCount(3);
   await expect(status(page)).toHaveAttribute("data-layers", "1");
   await expect(page.getByTestId("files-panel")).toBeVisible(); // the page did not navigate away
+});
+
+test("files dropped on the Layers panel are placed as layers, centred", async ({ page }) => {
+  await openWithDialog(page, [await pngFile(page, "bg.png", 400, 300)]);
+  await dropFiles(page, "layers-panel", [await pngFile(page, "a.png", 20, 20)]);
+  await expect(status(page)).toHaveAttribute("data-layers", "2");
+  expect(await hooks(page).fileNames()).toEqual(["bg", "a"]);
+  expect((await hooks(page).layer("a"))?.transform).toMatchObject({ x: 200, y: 150 });
+  await expect(page.getByTestId("layers-panel")).not.toHaveClass(/dropping/);
+});
+
+test("a desktop drag over the Layers panel highlights it until it leaves", async ({ page }) => {
+  await openWithDialog(page, [await pngFile(page, "bg.png", 100, 100)]);
+  const fire = (type: string, testId: string, related?: string) =>
+    page.evaluate(
+      ({ type, testId, related }) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([new Uint8Array(4)], "x.png", { type: "image/png" }));
+        const relatedTarget = related ? document.querySelector(`[data-testid="${related}"]`) : null;
+        document.querySelector(`[data-testid="${testId}"]`)!.dispatchEvent(
+          new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, relatedTarget }),
+        );
+      },
+      { type, testId, related },
+    );
+  await fire("dragover", "layers-panel");
+  await expect(page.getByTestId("layers-panel")).toHaveClass(/dropping/);
+  await fire("dragleave", "layers-panel", "toolbar");
+  await expect(page.getByTestId("layers-panel")).not.toHaveClass(/dropping/);
 });
 
 test("non-image and broken files are reported, the rest still import", async ({ page }) => {
