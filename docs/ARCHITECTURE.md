@@ -106,12 +106,14 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   then premultiplies again. The same steps are in TypeScript in the same file, for the CPU
   reference. Layers with neither skip all of it.
 - JPEG-ify ("needs more JPEG", `src/app/jpeg.ts`) can't run in a shader: the layer's pixels
-  are read back, re-encoded as JPEG a few times at low quality in a worker (or on the main
+  are read back asynchronously (into a pixel buffer, polled with a fence, so the main thread
+  doesn't stall), re-encoded as JPEG a few times at low quality in a worker (or on the main
   thread where a worker can't draw), and the decoded result is cached per image and amount.
   The shader takes its colour from that texture and its alpha from the layer, so transparent
   edges stay clean. While a new amount encodes, the nearest finished one is shown; while the
-  layer is being painted, none. Painted images carry a revision number so the cache knows
-  when to redo.
+  layer is being painted, none, so the stroke is visible. Painted images carry a revision
+  number so the cache knows when to redo. A worker job that doesn't answer in 30 s restarts
+  the worker once, then encoding moves to the main thread.
 - `src/render/reference.ts` is a CPU implementation of the same math. Playwright tests
   render fixture documents on the GPU and compare them with it.
 - `ScreenRenderer` (`src/render/viewport.ts`) draws the result to the window over a

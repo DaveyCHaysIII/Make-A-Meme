@@ -43,6 +43,11 @@ describe("adjustment model", () => {
     expect(clampFilters({ deepFry: 0, jpeg: 0, posterize: 3.6 }).posterize).toBe(4);
   });
 
+  it("turns values that aren't numbers into neutral ones, not extremes", () => {
+    expect(clampAdjustments({ brightness: NaN, contrast: NaN, saturation: NaN, hue: Infinity, bw: false })).toEqual(NEUTRAL_ADJUSTMENTS);
+    expect(clampFilters({ deepFry: NaN, jpeg: NaN, posterize: NaN })).toEqual(NO_FILTERS);
+  });
+
   it("makes JPEG worse as the amount grows", () => {
     const low = jpegPlan(0.1);
     const high = jpegPlan(1);

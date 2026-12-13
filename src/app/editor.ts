@@ -111,8 +111,8 @@ export class Editor {
       const img = this.images.get(id);
       return img ? (img instanceof PaintImage ? img.revision : 0) : undefined;
     },
-    readPixels: (id) => this.gpu?.compositor.readImage(id),
-    busy: () => this.painter.active,
+    readPixels: (id) => this.gpu?.compositor.readImage(id) ?? Promise.resolve(undefined),
+    busy: (id) => this.painter.paintingImage(id),
     release: (id) => this.gpu?.compositor.releaseImage(id),
     changed: (error) => {
       if (error) this.setMessage(error);

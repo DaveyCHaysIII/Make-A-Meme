@@ -12,6 +12,10 @@ const scope = self as unknown as {
 let held: { key: string; pixels: RgbaImage } | undefined;
 
 scope.onmessage = (e) => {
+  if ("release" in e.data) {
+    held = undefined;
+    return;
+  }
   const { id, pixelsKey, quality, rounds } = e.data;
   if (e.data.pixels) held = { key: pixelsKey, pixels: e.data.pixels };
   if (!held || held.key !== pixelsKey) {

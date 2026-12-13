@@ -71,6 +71,11 @@ export class Painter {
     return this.stroke !== null;
   }
 
+  /** True while a stroke is changing this image (a layer's pixels or its mask edit). */
+  paintingImage(id: ImageId): boolean {
+    return this.stroke?.imageId === id;
+  }
+
   /**
    * Starts a stroke on `layer`, or with the brush and no layer on a new transparent Paint
    * layer the size of the canvas. Returns the layer painted on, or null if nothing can be.
