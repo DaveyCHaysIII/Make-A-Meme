@@ -87,6 +87,8 @@ export interface TestHooks {
   jpegSettled(): Promise<void>;
   /** The JPEG-ified pixels drawn for a layer (opaque, premultiplied over black), or null. */
   jpegPixels(name: string): RawImage | null;
+  /** Whether JPEG-ify ran in its worker. */
+  jpegInWorker(): boolean;
 }
 
 export function installTestHooks(editor: Editor): void {
@@ -197,6 +199,9 @@ export function installTestHooks(editor: Editor): void {
         await editor.jpeg.settled();
       }
       editor.render();
+    },
+    jpegInWorker() {
+      return editor.jpeg.usesWorker;
     },
     jpegPixels(name) {
       const l = editor.doc.layers.find((x) => x.name === name);

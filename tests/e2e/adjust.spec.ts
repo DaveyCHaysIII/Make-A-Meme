@@ -118,6 +118,8 @@ test("JPEG-ify: crusty colour, same alpha, matches the reference given the same 
   ]);
   expect(jpegs.get("j")).toBeDefined();
   const api = hooks(page);
+  // Chromium (and so WebView2 on Windows) encodes in the worker, off the main thread.
+  expect(await api.jpegInWorker()).toBe(true);
   await api.newDocument(48, 48);
   await api.addRawLayer(image, { transform: at(24, 24) });
   const plain = await api.readPixels();
@@ -233,6 +235,18 @@ test.describe("Properties panel", () => {
     await page.getByTestId("reset-filters").click();
     expect((await pic(page)).filters).toBeUndefined();
     expect(await api.readPixels()).toEqual(before);
+  });
+
+  test("dragging the JPEG slider ends on the amount it was let go at", async ({ page }) => {
+    const api = hooks(page);
+    const slider = page.getByTestId("jpeg-slider");
+    for (const v of ["20", "50", "90", "60"]) await slider.fill(v);
+    await api.jpegSettled();
+    const dragged = await api.readPixels();
+    await api.newDocument(64, 48);
+    await api.addRawLayer(gradient(64, 48), { transform: at(32, 24), name: "pic", filters: fil({ jpeg: 0.6 }) });
+    await api.jpegSettled();
+    expect(await api.readPixels()).toEqual(dragged);
   });
 
   test("adjustments travel with duplicated layers", async ({ page }) => {

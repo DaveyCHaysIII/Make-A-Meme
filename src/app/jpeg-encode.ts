@@ -12,6 +12,20 @@ export interface JpegJob {
   readonly rounds: number;
 }
 
+/** A job for the worker. `pixels` may be left out if the worker holds `pixelsKey` already. */
+export interface WorkerRequest {
+  readonly id: number;
+  readonly pixelsKey: string;
+  readonly pixels?: RgbaImage;
+  readonly quality: number;
+  readonly rounds: number;
+}
+
+export type WorkerReply = { id: number; bitmap: ImageBitmap } | { id: number; error: string };
+
+/** The worker's reply when it was sent no pixels and doesn't hold the ones asked for. */
+export const MISSING_PIXELS = "missing pixels";
+
 type Canvas2D = OffscreenCanvas | HTMLCanvasElement;
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 

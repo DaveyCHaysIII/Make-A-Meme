@@ -67,6 +67,7 @@ export function hooks(page: Page) {
     selectLayer: (name: string | null) => call("selectLayer", name),
     jpegSettled: () => call("jpegSettled"),
     jpegPixels: (name: string) => call("jpegPixels", name),
+    jpegInWorker: () => call("jpegInWorker"),
   };
 }
 

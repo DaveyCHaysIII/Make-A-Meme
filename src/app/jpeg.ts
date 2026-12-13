@@ -6,10 +6,13 @@
 import { jpegPlan } from "../model/adjust";
 import type { ImageId, Layer } from "../model/document";
 import type { RgbaImage } from "../render/pixels";
-import { encodeJpeg, type JpegJob } from "./jpeg-encode";
+import { encodeJpeg, MISSING_PIXELS, type JpegJob, type WorkerReply, type WorkerRequest } from "./jpeg-encode";
 
 /** Amounts are rounded to this, so tiny slider moves don't start new encodes. */
 const STEP = 100;
+
+/** The worker couldn't do a job; it is retried (on the main thread if the worker is gone). */
+class WorkerUnavailable extends Error {}
 
 export interface JpegHost {
   /** Changes when the image's pixels do; undefined if the image is gone. */
@@ -36,8 +39,6 @@ interface Wanted {
   readonly level: number;
 }
 
-type WorkerReply = { id: number; bitmap: ImageBitmap } | { id: number; error: string };
-
 export class JpegFilter {
   /** Ready JPEGs by `${imageId}@${level}`. */
   private readonly entries = new Map<string, Entry>();
@@ -52,6 +53,8 @@ export class JpegFilter {
   private worker: Worker | null | undefined;
   private readonly replies = new Map<number, (reply: WorkerReply) => void>();
   private serial = 0;
+  /** Which pixels the worker holds (`${imageId}#${revision}`). */
+  private workerPixels: string | undefined;
   private waiters: (() => void)[] = [];
 
   constructor(private readonly host: JpegHost) {}
@@ -111,6 +114,11 @@ export class JpegFilter {
     this.asked.clear();
   }
 
+  /** True once a JPEG has been made in the worker (false if it fell back to the main thread). */
+  get usesWorker(): boolean {
+    return !!this.worker && this.workerPixels !== undefined;
+  }
+
   /** True when nothing is being encoded or waiting to be. */
   get idle(): boolean {
     return !this.running && this.wanted.size === 0;
@@ -152,14 +160,13 @@ export class JpegFilter {
     const [key, want] = [...this.wanted.entries()].pop()!;
     this.wanted.delete(key);
     const revision = this.host.revisionOf(want.imageId);
-    const pixels = revision === undefined ? undefined : this.host.readPixels(want.imageId);
-    if (revision === undefined || !pixels) {
+    if (revision === undefined) {
       this.pump();
       return;
     }
     const plan = jpegPlan(want.level / STEP);
     this.running = true;
-    this.encode({ pixels, quality: plan.quality, rounds: plan.rounds }).then(
+    this.encode(`${want.imageId}#${revision}`, want.imageId, plan.quality, plan.rounds).then(
       (bitmap) => {
         this.running = false;
         if (this.host.revisionOf(want.imageId) === undefined) {
@@ -189,21 +196,32 @@ export class JpegFilter {
     );
   }
 
-  /** In the worker if it can draw there, else here. */
-  private async encode(job: JpegJob): Promise<ImageBitmap> {
+  /**
+   * In the worker if it can draw there, else here. The worker keeps the last pixels it was
+   * sent, so trying amounts on the same pixels (a slider drag) reads nothing back again.
+   */
+  private async encode(pixelsKey: string, imageId: ImageId, quality: number, rounds: number): Promise<ImageBitmap> {
     const worker = this.getWorker();
+    const send = worker && this.workerPixels !== pixelsKey;
+    const pixels = !worker || send ? this.host.readPixels(imageId) : undefined;
+    if ((!worker || send) && !pixels) throw new Error("the layer's pixels can't be read");
     if (worker) {
       const id = ++this.serial;
+      const message: WorkerRequest = { id, pixelsKey, pixels, quality, rounds };
+      this.workerPixels = pixelsKey;
       const reply = await new Promise<WorkerReply>((resolve) => {
         this.replies.set(id, resolve);
-        worker.postMessage({ id, job }, [job.pixels.data.buffer]);
+        worker.postMessage(message, pixels ? [pixels.data.buffer] : []);
       });
       if ("bitmap" in reply) return reply.bitmap;
+      this.workerPixels = undefined;
+      if (reply.error === MISSING_PIXELS) throw new WorkerUnavailable(reply.error);
       // The worker can't encode (e.g. no 2D OffscreenCanvas): use the main thread from now on.
       this.worker?.terminate();
       this.worker = null;
       throw new WorkerUnavailable(reply.error);
     }
+    const job: JpegJob = { pixels: pixels!, quality, rounds };
     return encodeJpeg(job, (w, h) => {
       const c = document.createElement("canvas");
       c.width = w;
@@ -227,6 +245,7 @@ export class JpegFilter {
         this.replies.clear();
         this.worker?.terminate();
         this.worker = null;
+        this.workerPixels = undefined;
       };
       this.worker = worker;
     } catch {
@@ -235,5 +254,3 @@ export class JpegFilter {
     return this.worker;
   }
 }
-
-class WorkerUnavailable extends Error {}
