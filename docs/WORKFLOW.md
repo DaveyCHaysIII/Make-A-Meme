@@ -83,6 +83,12 @@ unchecked `- [ ]` task. PRs that change nothing a person could test (docs, CI) c
    release PR from `dev` to `main`. **Merge the bump into `dev` first and the release PR last:**
    merging the release PR publishes whatever `dev` holds at that moment. The `version-is-new`
    check blocks the release PR until the bump is in.
+6. **Right after the release PR merges, sync `main` back into `dev`.** Merging the release
+   PR adds a merge commit to `main` that `dev` doesn't have. Until `dev` has it, the next
+   release PR shows "This branch is out of date". GitHub's "Update branch" button can't fix
+   that, because `dev` only accepts pull requests. The agent opens a `feat/release-sync-<version>`
+   branch from `main` and a PR into `dev` with the `no-qa` label. It changes no files, only
+   history; merge it once its checks pass.
 
 **Agents never tick QA boxes.** The `qa-attached` check prints any boxes a PR ticks, so a
 reviewer can confirm a person did it.

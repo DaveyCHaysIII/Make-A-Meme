@@ -48,6 +48,8 @@ Before opening a PR, all of these must pass: lint, typecheck, test, e2e, clippy.
 - `main` is production, `dev` is integration. **Work only on `feat/<name>` branches.**
 - Open PRs **to `dev` only. Never to `main`.** Release PRs (dev → main) are opened only
   when the owner asks.
+- **After a release PR merges, sync `main` back into `dev`** with a `no-qa` PR from a branch cut
+  from `main` (see docs/WORKFLOW.md, "Doing QA" step 6). Otherwise the next release PR is out of date.
 - **Every feature PR must add `qa/pending/<feature>.md`** with manual test steps for a person
   on Windows, each with its expected result (copy `qa/TEMPLATE.md`). CI blocks the PR
   otherwise. Keep its `## Linux (optional)` section: Linux QA never blocks a release, but
