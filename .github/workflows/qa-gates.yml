@@ -15,17 +15,32 @@ jobs:
     name: qa-attached
     if: github.base_ref == 'dev'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # Read the labels now, not from the event: a label added just after the PR opened is
+      # missing from the "opened" event, and that run (or a re-run of it) failed even though
+      # the PR had the no-qa label.
+      - name: Read labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          labels=$(gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels" --jq '[.[].name] | join(",")')
+          echo "PR labels: $labels"
+          if [[ ",$labels," == *",no-qa,"* ]]; then echo "no_qa=true" >> "$GITHUB_OUTPUT"; else echo "no_qa=false" >> "$GITHUB_OUTPUT"; fi
       - name: Check QA tasks are attached
-        if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-qa') }}
+        if: steps.labels.outputs.no_qa != 'true'
         run: npm run qa:check -- attached --base origin/${{ github.base_ref }}
       - name: Skipped (no-qa label)
-        if: ${{ contains(github.event.pull_request.labels.*.name, 'no-qa') }}
+        if: steps.labels.outputs.no_qa == 'true'
         run: |
           echo "## QA tasks attached: skipped by the no-qa label" >> "$GITHUB_STEP_SUMMARY"
 
