@@ -4,6 +4,7 @@
  * UI can already do.
  */
 import { addLayerCommand } from "../commands/layer-commands";
+import type { Adjustments, Filters } from "../model/adjust";
 import type { Cutout } from "../model/cutout";
 import { EMPTY_DOC, resizeCanvas, type ImageLayer } from "../model/document";
 import type { Editor, ToolId } from "./editor";
@@ -18,7 +19,7 @@ export interface RawImage {
   data: number[];
 }
 
-export type LayerProps = Partial<Pick<ImageLayer, "name" | "opacity" | "blendMode" | "visible" | "transform" | "cutout">>;
+export type LayerProps = Partial<Pick<ImageLayer, "name" | "opacity" | "blendMode" | "visible" | "transform" | "cutout" | "adjust" | "filters">>;
 
 export interface LayerInfo {
   name: string;
@@ -33,6 +34,8 @@ export interface LayerInfo {
   painted: boolean;
   hasMaskEdit: boolean;
   fileId?: string;
+  adjust?: Adjustments;
+  filters?: Filters;
 }
 
 export interface PaintPixels {
@@ -80,6 +83,12 @@ export interface TestHooks {
   brushColor(): string;
   /** Selects a layer by name, or nothing with null. */
   selectLayer(name: string | null): void;
+  /** Draws, then waits until every JPEG-ify the document needs is ready. */
+  jpegSettled(): Promise<void>;
+  /** The JPEG-ified pixels drawn for a layer (opaque, premultiplied over black), or null. */
+  jpegPixels(name: string): RawImage | null;
+  /** Whether JPEG-ify ran in its worker. */
+  jpegInWorker(): boolean;
 }
 
 export function installTestHooks(editor: Editor): void {
@@ -100,6 +109,8 @@ export function installTestHooks(editor: Editor): void {
         opacity: props.opacity ?? 1,
         blendMode: props.blendMode ?? "normal",
         ...(props.cutout ? { cutout: props.cutout } : {}),
+        ...(props.adjust ? { adjust: props.adjust } : {}),
+        ...(props.filters ? { filters: props.filters } : {}),
         transform: props.transform ?? {
           x: editor.doc.width / 2,
           y: editor.doc.height / 2,
@@ -179,6 +190,31 @@ export function installTestHooks(editor: Editor): void {
     },
     render() {
       editor.render();
+    },
+    async jpegSettled() {
+      // Twice: a JPEG that became ready can start another (a newer amount was asked for).
+      for (let i = 0; i < 2; i++) {
+        editor.render();
+        editor.compositor.readPixels(editor.doc);
+        await editor.jpeg.settled();
+      }
+      editor.render();
+    },
+    jpegInWorker() {
+      return editor.jpeg.usesWorker;
+    },
+    jpegPixels(name) {
+      const l = editor.doc.layers.find((x) => x.name === name);
+      const id = l && editor.jpeg.lookup(l);
+      const bitmap = id ? editor.jpeg.image(id) : undefined;
+      if (!bitmap) return null;
+      const c = document.createElement("canvas");
+      c.width = bitmap.width;
+      c.height = bitmap.height;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(bitmap, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height);
+      return { width: d.width, height: d.height, data: Array.from(d.data) };
     },
   };
   (window as unknown as { __memeforge: TestHooks }).__memeforge = hooks;

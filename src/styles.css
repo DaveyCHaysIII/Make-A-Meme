@@ -208,7 +208,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .rename { flex: 1; min-width: 0; padding: 2px 4px; background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; }
 
-.properties { padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+.properties { padding: 10px 12px 12px; border-top: 1px solid var(--line); flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .properties h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 
 .prop { display: grid; grid-template-columns: 56px 1fr 40px; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -216,6 +216,14 @@ button, input, select { font: inherit; color: inherit; }
 .prop input[type="range"] { width: 100%; accent-color: var(--accent); }
 .prop output { text-align: right; color: var(--muted); }
 .transform-readout { margin: 4px 0 0; font-size: 12px; }
+.prop-group { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.prop-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.prop-head h4 { flex: 1; margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.prop.check { grid-template-columns: auto 1fr; gap: 6px; }
+.prop input[type="range"]:disabled { opacity: 0.4; }
+.text-btn { padding: 2px 8px; font-size: 12px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.text-btn:hover:not(:disabled) { border-color: var(--accent); }
+.text-btn:disabled { opacity: 0.4; cursor: default; }
 
 /* ---- canvas ---------------------------------------------------------------------- */
 

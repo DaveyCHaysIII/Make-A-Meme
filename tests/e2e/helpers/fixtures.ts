@@ -65,6 +65,9 @@ export function hooks(page: Page) {
     paintPixels: (name: string, mask?: boolean) => call("paintPixels", name, mask),
     brushColor: () => call("brushColor"),
     selectLayer: (name: string | null) => call("selectLayer", name),
+    jpegSettled: () => call("jpegSettled"),
+    jpegPixels: (name: string) => call("jpegPixels", name),
+    jpegInWorker: () => call("jpegInWorker"),
   };
 }
 

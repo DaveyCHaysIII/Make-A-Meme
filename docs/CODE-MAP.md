@@ -91,6 +91,10 @@ in the *layer's* own pixel coordinates, so the cut-out moves and rotates with th
 `newCutout`, `addRegion`, `movePoint`, `insertPoint` and `isKept`. You can skim `winding` and
 `simplify`, which are classic geometry algorithms.
 
+Last, **[`adjust.ts`](../src/model/adjust.ts)**: a layer's colour adjustments (brightness,
+contrast, saturation, hue, black & white) and filters (deep-fry, JPEG, posterize) are just
+numbers on the layer. They never touch its pixels; the renderer applies them as it draws.
+
 **Tests to read alongside:** `tests/unit/transform.test.ts` and `tests/unit/cutout.test.ts`
 show each function with small examples.
 
@@ -189,6 +193,9 @@ The rest of the folder:
 - [`painting.ts`](../src/app/painting.ts): runs a brush or eraser stroke. It decides which
   pixels to paint (copying a file's image first, so the file never changes), drives the GPU
   brush, and turns the finished stroke into one undo step.
+- [`jpeg.ts`](../src/app/jpeg.ts) with [`jpeg-encode.ts`](../src/app/jpeg-encode.ts) and
+  [`jpeg-worker.ts`](../src/app/jpeg-worker.ts): "needs more JPEG". It re-encodes a layer's
+  pixels as a bad JPEG in a background worker and keeps the result for the renderer.
 - [`canvas-input.ts`](../src/app/canvas-input.ts): mouse wheel zoom, panning with Space or
   middle-drag, sending drags to the active tool, and files dropped on the canvas.
 - [`shortcuts.ts`](../src/app/shortcuts.ts): every keyboard shortcut, in one place (a single key handler).
@@ -212,6 +219,8 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
   each time ("ping-pong"). The main shader, `LAYER_FS` near the top, does this per pixel:
   find where this canvas pixel lands in the layer (inverse transform), sample the layer,
   multiply by the cut-out mask and the opacity, then blend.
+- **[`adjust.ts`](../src/render/adjust.ts)**: the colour adjustments and filters, again once
+  in TypeScript (`adjustPixel`) and once in GLSL (`ADJUST_GLSL`), step for step.
 - **[`blend.ts`](../src/render/blend.ts)**: the blend modes (normal, multiply, screen,
   overlay). The same formulas appear twice, once in TypeScript and once in GLSL, so tests
   can check one against the other.
@@ -231,7 +240,7 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
   [`gl.ts`](../src/render/gl.ts) holds WebGL helpers.
 
 **Tests:** `tests/unit/blend.test.ts`, then `tests/e2e/compositor.spec.ts` and
-`mask.spec.ts` and `brush.spec.ts`, which compare GPU and CPU results pixel by pixel.
+`mask.spec.ts`, `brush.spec.ts` and `adjust.spec.ts`, which compare GPU and CPU results pixel by pixel.
 
 ### 7. Platform and Rust
 

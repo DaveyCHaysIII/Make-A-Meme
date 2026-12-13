@@ -1,0 +1,257 @@
+import { expect, test, type Page } from "@playwright/test";
+import { NEUTRAL_ADJUSTMENTS, NO_FILTERS, type Adjustments, type Filters } from "../../src/model/adjust";
+import { EMPTY_DOC, insertLayer, resizeCanvas, type Doc, type ImageLayer } from "../../src/model/document";
+import { maxChannelDiff, type RgbaImage } from "../../src/render/pixels";
+import { referenceComposite } from "../../src/render/reference";
+import { gradient, hooks, openApp, rings, toPng, type RawImage } from "./helpers/fixtures";
+
+const at = (x: number, y: number, scale = 1, rotation = 0) => ({ x, y, scaleX: scale, scaleY: scale, rotation });
+const adj = (a: Partial<Adjustments>): Adjustments => ({ ...NEUTRAL_ADJUSTMENTS, ...a });
+const fil = (f: Partial<Filters>): Filters => ({ ...NO_FILTERS, ...f });
+
+interface FixtureLayer {
+  image: RawImage;
+  props: Pick<ImageLayer, "transform"> & Partial<Pick<ImageLayer, "name" | "opacity" | "adjust" | "filters">>;
+}
+
+/** The same document in the page (GPU) and in Node (CPU reference). */
+async function renderBoth(page: Page, w: number, h: number, layers: FixtureLayer[]) {
+  const api = hooks(page);
+  await api.newDocument(w, h);
+  let doc: Doc = resizeCanvas(EMPTY_DOC, w, h);
+  const images = new Map<string, RgbaImage>();
+  const jpegs = new Map<string, RgbaImage>();
+  for (const [i, l] of layers.entries()) {
+    const name = l.props.name ?? `L${i}`;
+    await api.addRawLayer(l.image, { ...l.props, name });
+    images.set(name, { width: l.image.width, height: l.image.height, data: Uint8Array.from(l.image.data) });
+    doc = insertLayer(doc, {
+      kind: "image",
+      id: name,
+      name,
+      imageId: name,
+      width: l.image.width,
+      height: l.image.height,
+      visible: true,
+      opacity: l.props.opacity ?? 1,
+      blendMode: "normal",
+      transform: l.props.transform,
+      ...(l.props.adjust ? { adjust: l.props.adjust } : {}),
+      ...(l.props.filters ? { filters: l.props.filters } : {}),
+    });
+  }
+  if (layers.some((l) => (l.props.filters?.jpeg ?? 0) > 0)) {
+    await api.jpegSettled();
+    for (const l of doc.layers) {
+      const j = await api.jpegPixels(l.name);
+      if (j) jpegs.set(l.name, { width: j.width, height: j.height, data: Uint8Array.from(j.data) });
+    }
+  }
+  const gpu = await api.readPixels();
+  const cpu = referenceComposite(doc, images, {}, (layer) => jpegs.get(layer.name));
+  return { gpu: { ...gpu, data: Uint8Array.from(gpu.data) }, cpu, jpegs };
+}
+
+const diff = (a: RawImage, b: RawImage) =>
+  maxChannelDiff({ ...a, data: Uint8Array.from(a.data) }, { ...b, data: Uint8Array.from(b.data) });
+
+/** Pixels where any channel differs by more than `tolerance`. */
+function countOver(a: RgbaImage, b: RgbaImage, tolerance: number): number {
+  let over = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    let d = 0;
+    for (let c = 0; c < 4; c++) d = Math.max(d, Math.abs(a.data[i + c]! - b.data[i + c]!));
+    if (d > tolerance) over++;
+  }
+  return over;
+}
+
+test.beforeEach(async ({ page }) => openApp(page));
+
+const CASES: [string, Adjustments][] = [
+  ["brightness", adj({ brightness: 0.25 })],
+  ["darker", adj({ brightness: -0.3 })],
+  ["contrast", adj({ contrast: 0.5 })],
+  ["flatter", adj({ contrast: -0.6 })],
+  ["saturation", adj({ saturation: 1.8 })],
+  ["desaturated", adj({ saturation: 0.3 })],
+  ["hue", adj({ hue: 120 })],
+  ["black & white", adj({ bw: true })],
+  ["all together", adj({ brightness: 0.1, contrast: 0.3, saturation: 1.4, hue: -60 })],
+];
+
+for (const [name, a] of CASES) {
+  test(`GPU matches CPU reference: ${name}`, async ({ page }) => {
+    const { gpu, cpu } = await renderBoth(page, 48, 32, [
+      { image: gradient(48, 32), props: { transform: at(24, 16), adjust: a } },
+      { image: rings(24), props: { transform: at(30, 14, 1.2, 0.3), adjust: a, opacity: 0.8 } },
+    ]);
+    // Translucent pixels are unpremultiplied from 8 bits, so allow a little more than plain layers.
+    expect(countOver(gpu, cpu, 2)).toBeLessThanOrEqual(3);
+    expect(maxChannelDiff(gpu, cpu)).toBeLessThanOrEqual(8);
+  });
+}
+
+test("adjustments never change the layer's pixels, and neutral ones change nothing", async ({ page }) => {
+  const api = hooks(page);
+  await api.newDocument(48, 32);
+  await api.addRawLayer(gradient(48, 32), { transform: at(24, 16), name: "a" });
+  const plain = await api.readPixels();
+  await api.addRawLayer(gradient(48, 32), { transform: at(24, 16), name: "b", adjust: NEUTRAL_ADJUSTMENTS, filters: NO_FILTERS });
+  expect(await api.readPixels()).toEqual(plain);
+});
+
+test("GPU matches CPU reference: deep-fry and posterize", async ({ page }) => {
+  const { gpu, cpu } = await renderBoth(page, 64, 48, [
+    { image: gradient(64, 48), props: { transform: at(32, 24), filters: fil({ deepFry: 0.7 }) } },
+    { image: rings(32), props: { transform: at(20, 20), filters: fil({ posterize: 4 }) } },
+    { image: rings(32), props: { transform: at(44, 28, 1.1, 0.2), adjust: adj({ hue: 40 }), filters: fil({ deepFry: 1, posterize: 6 }) } },
+  ]);
+  // Posterize rounds, so a value right on a level boundary can land on either side.
+  expect(countOver(gpu, cpu, 3)).toBeLessThan((gpu.data.length / 4) * 0.01);
+});
+
+test("JPEG-ify: crusty colour, same alpha, matches the reference given the same JPEG", async ({ page }) => {
+  const image = rings(48);
+  const { gpu, cpu, jpegs } = await renderBoth(page, 48, 48, [
+    { image, props: { transform: at(24, 24), filters: fil({ jpeg: 0.8 }), name: "j" } },
+  ]);
+  expect(jpegs.get("j")).toBeDefined();
+  const api = hooks(page);
+  // Chromium (and so WebView2 on Windows) encodes in the worker, off the main thread.
+  expect(await api.jpegInWorker()).toBe(true);
+  await api.newDocument(48, 48);
+  await api.addRawLayer(image, { transform: at(24, 24) });
+  const plain = await api.readPixels();
+  let changed = 0;
+  for (let i = 0; i < gpu.data.length; i += 4) {
+    // Alpha is the layer's own.
+    expect(gpu.data[i + 3]).toBe(plain.data[i + 3]);
+    if (Math.abs(gpu.data[i]! - plain.data[i]!) > 6) changed++;
+  }
+  expect(changed).toBeGreaterThan(20);
+  expect(countOver(gpu, cpu, 3)).toBeLessThanOrEqual(4);
+});
+
+test("golden: adjustments and filters", async ({ page }) => {
+  const api = hooks(page);
+  await api.newDocument(192, 48);
+  const looks: Pick<ImageLayer, "adjust" | "filters">[] = [
+    {},
+    { adjust: adj({ bw: true }) },
+    { adjust: adj({ hue: 150, saturation: 1.5 }) },
+    { adjust: adj({ brightness: 0.15, contrast: 0.6 }) },
+    { filters: fil({ posterize: 3 }) },
+    { filters: fil({ deepFry: 1 }) },
+  ];
+  for (const [i, look] of looks.entries()) {
+    await api.addRawLayer(rings(32), { transform: at(16 + i * 32, 24), ...look });
+  }
+  expect(await toPng(page, await api.readPixels())).toMatchSnapshot("adjustments.png");
+});
+
+test.describe("Properties panel", () => {
+  test.beforeEach(async ({ page }) => {
+    const api = hooks(page);
+    await api.newDocument(64, 48);
+    await api.addRawLayer(gradient(64, 48), { transform: at(32, 24), name: "pic" });
+    await api.selectLayer("pic");
+  });
+
+  const pic = async (page: Page) => (await hooks(page).layer("pic"))!;
+
+  test("each adjustment slider is one undo step and changes the picture", async ({ page }) => {
+    const api = hooks(page);
+    const before = await api.readPixels();
+    const depth = await api.undoDepth();
+    await page.getByTestId("brightness-slider").fill("30");
+    await expect(page.getByTestId("brightness-value")).toHaveText("+30");
+    expect((await pic(page)).adjust?.brightness).toBeCloseTo(0.3);
+    await page.getByTestId("contrast-slider").fill("-20");
+    await page.getByTestId("saturation-slider").fill("150");
+    await expect(page.getByTestId("saturation-value")).toHaveText("150%");
+    await page.getByTestId("hue-slider").fill("-90");
+    await expect(page.getByTestId("hue-value")).toHaveText("-90°");
+    const a = (await pic(page)).adjust!;
+    expect(a).toMatchObject({ contrast: -0.2, saturation: 1.5, hue: -90 });
+    expect(await api.undoDepth()).toBe(depth + 4);
+    expect(diff(await api.readPixels(), before)).toBeGreaterThan(20);
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Control+z");
+    expect((await pic(page)).adjust).toBeUndefined();
+    expect(await api.readPixels()).toEqual(before);
+  });
+
+  test("dragging a slider previews, then commits once", async ({ page }) => {
+    const api = hooks(page);
+    const depth = await api.undoDepth();
+    const slider = page.getByTestId("hue-slider");
+    const box = (await slider.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.5, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, y, { steps: 5 });
+    await page.mouse.move(box.x + box.width * 0.9, y, { steps: 5 });
+    await page.mouse.up();
+    expect((await pic(page)).adjust?.hue).toBeGreaterThan(90);
+    expect(await api.undoDepth()).toBe(depth + 1);
+    expect(await api.undoLabel()).toBe("Change hue");
+  });
+
+  test("black & white greys the picture and turns off saturation", async ({ page }) => {
+    const api = hooks(page);
+    await page.getByTestId("bw-toggle").check();
+    await expect(page.getByTestId("saturation-slider")).toBeDisabled();
+    const px = await api.readPixels();
+    for (let i = 0; i < px.data.length; i += 4) {
+      expect(Math.abs(px.data[i]! - px.data[i + 1]!)).toBeLessThanOrEqual(1);
+      expect(Math.abs(px.data[i + 1]! - px.data[i + 2]!)).toBeLessThanOrEqual(1);
+    }
+    await page.getByTestId("reset-adjustments").click();
+    expect((await pic(page)).adjust).toBeUndefined();
+    await expect(page.getByTestId("reset-adjustments")).toBeDisabled();
+    await page.keyboard.press("Control+z");
+    expect((await pic(page)).adjust?.bw).toBe(true);
+  });
+
+  test("filters: deep fry in one click, needs more JPEG, posterize, reset", async ({ page }) => {
+    const api = hooks(page);
+    const before = await api.readPixels();
+    await page.getByTestId("deep-fry").click();
+    expect((await pic(page)).filters).toMatchObject({ deepFry: 1, jpeg: 0.4 });
+    await expect(page.getByTestId("deepfry-value")).toHaveText("100%");
+    await expect(page.getByTestId("jpeg-value")).toHaveText("40%");
+    await api.jpegSettled();
+    expect(diff(await api.readPixels(), before)).toBeGreaterThan(40);
+    await page.getByTestId("posterize-slider").fill("5");
+    await expect(page.getByTestId("posterize-value")).toHaveText("5");
+    await page.getByTestId("posterize-slider").fill("1");
+    await expect(page.getByTestId("posterize-value")).toHaveText("Off");
+    expect((await pic(page)).filters?.posterize).toBe(0);
+    await page.getByTestId("jpeg-slider").fill("0");
+    await page.getByTestId("deepfry-slider").fill("0");
+    expect((await pic(page)).filters).toBeUndefined();
+    await expect(page.getByTestId("reset-filters")).toBeDisabled();
+    await page.keyboard.press("Control+z");
+    await page.getByTestId("reset-filters").click();
+    expect((await pic(page)).filters).toBeUndefined();
+    expect(await api.readPixels()).toEqual(before);
+  });
+
+  test("dragging the JPEG slider ends on the amount it was let go at", async ({ page }) => {
+    const api = hooks(page);
+    const slider = page.getByTestId("jpeg-slider");
+    for (const v of ["20", "50", "90", "60"]) await slider.fill(v);
+    await api.jpegSettled();
+    const dragged = await api.readPixels();
+    await api.newDocument(64, 48);
+    await api.addRawLayer(gradient(64, 48), { transform: at(32, 24), name: "pic", filters: fil({ jpeg: 0.6 }) });
+    await api.jpegSettled();
+    expect(await api.readPixels()).toEqual(dragged);
+  });
+
+  test("adjustments travel with duplicated layers", async ({ page }) => {
+    await page.getByTestId("hue-slider").fill("45");
+    await page.getByTestId("duplicate-layer").click();
+    expect((await hooks(page).layer("pic copy"))?.adjust?.hue).toBe(45);
+  });
+});
