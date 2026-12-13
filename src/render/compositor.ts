@@ -492,16 +492,21 @@ export class Compositor {
 
   /**
    * Reads an image's pixels back from the GPU, premultiplied, rows top to bottom (for
-   * JPEG-ify). Undefined for masks and missing images.
+   * JPEG-ify). The GPU copies into a buffer in the background, so the main thread only
+   * waits for the final copy out. Undefined for masks, missing images, or if the graphics
+   * context is lost meanwhile.
    */
-  readImage(id: ImageId): RgbaImage | undefined {
+  async readImage(id: ImageId): Promise<RgbaImage | undefined> {
     const source = this.lookup(id);
     if (!source) return undefined;
     if (!(source instanceof ImageBitmap) && !(source instanceof PaintImage)) return premultiply(source);
     if (source instanceof PaintImage && source.channels !== 4) return undefined;
     const { gl } = this;
+    const { width, height } = source;
     const target = source instanceof PaintImage ? this.paintTarget(id) : undefined;
     const fb = target ? null : gl.createFramebuffer();
+    const buffer = gl.createBuffer();
+    let sync: WebGLSync | null = null;
     try {
       if (fb) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -509,12 +514,33 @@ export class Compositor {
       } else {
         gl.bindFramebuffer(gl.FRAMEBUFFER, target!.framebuffer);
       }
-      const data = new Uint8Array(source.width * source.height * 4);
-      gl.readPixels(0, 0, source.width, source.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      return { width: source.width, height: source.height, data };
-    } finally {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 4, gl.STREAM_READ);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (fb) gl.deleteFramebuffer(fb);
+      sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      // Poll between frames until the GPU has finished the copy.
+      for (;;) {
+        if (gl.isContextLost() || !sync) return undefined;
+        const status = gl.clientWaitSync(sync, 0, 0);
+        if (status === gl.WAIT_FAILED) return undefined;
+        if (status !== gl.TIMEOUT_EXPIRED) break;
+        await new Promise((r) => setTimeout(r, 4));
+      }
+      const data = new Uint8Array(width * height * 4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      return { width, height, data };
+    } finally {
+      if (!gl.isContextLost()) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        if (fb) gl.deleteFramebuffer(fb);
+        gl.deleteBuffer(buffer);
+        if (sync) gl.deleteSync(sync);
+      }
     }
   }
 

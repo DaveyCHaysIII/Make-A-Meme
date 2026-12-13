@@ -3,7 +3,7 @@ import { NEUTRAL_ADJUSTMENTS, NO_FILTERS, type Adjustments, type Filters } from 
 import { EMPTY_DOC, insertLayer, resizeCanvas, type Doc, type ImageLayer } from "../../src/model/document";
 import { maxChannelDiff, type RgbaImage } from "../../src/render/pixels";
 import { referenceComposite } from "../../src/render/reference";
-import { gradient, hooks, openApp, rings, toPng, type RawImage } from "./helpers/fixtures";
+import { gradient, hooks, openApp, openWithDialog, pngFile, rings, solid, toPng, type RawImage } from "./helpers/fixtures";
 
 const at = (x: number, y: number, scale = 1, rotation = 0) => ({ x, y, scaleX: scale, scaleY: scale, rotation });
 const adj = (a: Partial<Adjustments>): Adjustments => ({ ...NEUTRAL_ADJUSTMENTS, ...a });
@@ -131,6 +131,63 @@ test("JPEG-ify: crusty colour, same alpha, matches the reference given the same 
   }
   expect(changed).toBeGreaterThan(20);
   expect(countOver(gpu, cpu, 3)).toBeLessThanOrEqual(4);
+});
+
+/** Red on top, blue below: shows whether a read-back came out upside down. */
+function topRedBottomBlue(w: number, h: number): RawImage {
+  const data: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.push(...(y < h / 2 ? [230, 20, 20, 255] : [20, 20, 230, 255]));
+  return { width: w, height: h, data };
+}
+
+const pixel = (img: RawImage, x: number, y: number) => img.data.slice((y * img.width + x) * 4, (y * img.width + x) * 4 + 4);
+
+test("JPEG-ify keeps the picture the right way up for imported and painted layers", async ({ page }) => {
+  const api = hooks(page);
+  // An imported file is an ImageBitmap: read back from its texture.
+  await openWithDialog(page, [await pngFile(page, "flag.png", 64, 48, topRedBottomBlue(64, 48))]);
+  await expect.poll(() => api.layerNames()).toEqual(["flag"]);
+  await api.selectLayer("flag");
+  await page.getByTestId("jpeg-slider").fill("60");
+  await api.jpegSettled();
+  for (const img of [(await api.jpegPixels("flag"))!, await api.readPixels()]) {
+    expect(pixel(img, 32, 8)[0]).toBeGreaterThan(150);
+    expect(pixel(img, 32, 40)[2]).toBeGreaterThan(150);
+  }
+  // A painted layer is a PaintImage: read back from its render target.
+  await api.replayStroke({ tool: "brush", points: [{ x: 4, y: 4 }, { x: 60, y: 4 }], settings: { size: 6, hardness: 1, opacity: 1 }, color: "#00ff00" });
+  expect((await api.layer("flag"))?.painted).toBe(true);
+  await api.jpegSettled();
+  const painted = (await api.jpegPixels("flag"))!;
+  expect(pixel(painted, 32, 4)[1]).toBeGreaterThan(150);
+  expect(pixel(painted, 32, 16)[0]).toBeGreaterThan(150);
+  expect(pixel(painted, 32, 40)[2]).toBeGreaterThan(150);
+});
+
+test("painting a layer with JPEG on shows the stroke while it is painted", async ({ page }) => {
+  const api = hooks(page);
+  await api.newDocument(200, 150);
+  await api.addRawLayer(solid(200, 150, [0, 0, 0, 255]), { name: "pic", transform: at(100, 75), filters: fil({ jpeg: 0.5 }) });
+  await api.selectLayer("pic");
+  // A first stroke, so the layer owns its pixels and the next one paints them in place.
+  await api.replayStroke({ tool: "brush", points: [{ x: 20, y: 20 }, { x: 180, y: 20 }], settings: { size: 20, hardness: 1, opacity: 1 }, color: "#ffffff" });
+  await api.jpegSettled();
+  expect(await api.jpegPixels("pic")).not.toBeNull();
+
+  const box = (await page.getByTestId("canvas").boundingBox())!;
+  const v = await api.view();
+  const sx = (x: number) => box.x + v.offsetX + x * v.zoom;
+  const sy = (y: number) => box.y + v.offsetY + y * v.zoom;
+  await page.mouse.move(sx(40), sy(100));
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(sx(40 + i * 12), sy(100));
+  // Mid-stroke: the new paint shows (the layer draws without its old JPEG).
+  expect(pixel(await api.readViewPixels(), 100, 100)[0]).toBeGreaterThan(200);
+  await page.mouse.up();
+  await api.jpegSettled();
+  // After: the JPEG is made again, including the new paint.
+  expect(await api.jpegPixels("pic")).not.toBeNull();
+  expect(pixel(await api.readPixels(), 100, 100)[0]).toBeGreaterThan(200);
 });
 
 test("golden: adjustments and filters", async ({ page }) => {

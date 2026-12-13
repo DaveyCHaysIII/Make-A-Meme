@@ -41,15 +41,16 @@ export function hasFilters(f: Filters | undefined): boolean {
   return !!f && (f.deepFry > 0 || f.jpeg > 0 || f.posterize >= POSTERIZE_MIN);
 }
 
-const clamp = (v: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo);
+/** Clamps into [lo, hi]; anything that isn't a number becomes `neutral`, not an extreme. */
+const clamp = (v: number, lo: number, hi: number, neutral = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : neutral);
 
 /** Keeps every value in range (sliders and pasted values alike). */
 export function clampAdjustments(a: Adjustments): Adjustments {
   return {
-    brightness: clamp(a.brightness, -1, 1),
-    contrast: clamp(a.contrast, -1, 1),
-    saturation: clamp(a.saturation, 0, 2),
-    hue: clamp(a.hue, -180, 180),
+    brightness: clamp(a.brightness, -1, 1, 0),
+    contrast: clamp(a.contrast, -1, 1, 0),
+    saturation: clamp(a.saturation, 0, 2, 1),
+    hue: clamp(a.hue, -180, 180, 0),
     bw: !!a.bw,
   };
 }
@@ -57,9 +58,9 @@ export function clampAdjustments(a: Adjustments): Adjustments {
 export function clampFilters(f: Filters): Filters {
   const p = Math.round(f.posterize);
   return {
-    deepFry: clamp(f.deepFry, 0, 1),
-    jpeg: clamp(f.jpeg, 0, 1),
-    posterize: p < POSTERIZE_MIN ? 0 : Math.min(POSTERIZE_MAX, p),
+    deepFry: clamp(f.deepFry, 0, 1, 0),
+    jpeg: clamp(f.jpeg, 0, 1, 0),
+    posterize: !Number.isFinite(p) || p < POSTERIZE_MIN ? 0 : Math.min(POSTERIZE_MAX, p),
   };
 }
 

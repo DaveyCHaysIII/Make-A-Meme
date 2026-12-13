@@ -11,16 +11,25 @@ import { encodeJpeg, MISSING_PIXELS, type JpegJob, type WorkerReply, type Worker
 /** Amounts are rounded to this, so tiny slider moves don't start new encodes. */
 const STEP = 100;
 
+/** A worker job that hasn't answered in this long is given up on, and the worker restarted. */
+export const JOB_TIMEOUT_MS = 30_000;
+
+/** How many times a stuck or failed worker is restarted before encoding moves to the main thread. */
+const WORKER_RESTARTS = 1;
+
 /** The worker couldn't do a job; it is retried (on the main thread if the worker is gone). */
 class WorkerUnavailable extends Error {}
+
+/** The pixels couldn't be read just now (e.g. the GPU is resetting): ask again later. */
+class NoPixels extends Error {}
 
 export interface JpegHost {
   /** Changes when the image's pixels do; undefined if the image is gone. */
   revisionOf(imageId: ImageId): number | undefined;
-  /** The image's pixels, premultiplied. */
-  readPixels(imageId: ImageId): RgbaImage | undefined;
-  /** True while pixels are changing fast (a brush stroke): wait before encoding. */
-  busy(): boolean;
+  /** The image's pixels, premultiplied, read without stalling the main thread. */
+  readPixels(imageId: ImageId): Promise<RgbaImage | undefined>;
+  /** True while this image is being painted: its pixels change every frame. */
+  busy(imageId: ImageId): boolean;
   /** Frees the GPU copy of a JPEG image that is no longer used. */
   release(id: ImageId): void;
   /** A JPEG became ready (or failed): draw again. */
@@ -39,6 +48,8 @@ interface Wanted {
   readonly level: number;
 }
 
+const imageOfPixelsKey = (key: string) => key.slice(0, key.lastIndexOf("#"));
+
 export class JpegFilter {
   /** Ready JPEGs by `${imageId}@${level}`. */
   private readonly entries = new Map<string, Entry>();
@@ -53,6 +64,8 @@ export class JpegFilter {
   private worker: Worker | null | undefined;
   private readonly replies = new Map<number, (reply: WorkerReply) => void>();
   private serial = 0;
+  private restarts = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** Which pixels the worker holds (`${imageId}#${revision}`). */
   private workerPixels: string | undefined;
   private waiters: (() => void)[] = [];
@@ -65,6 +78,9 @@ export class JpegFilter {
     if (amount <= 0) return undefined;
     const revision = this.host.revisionOf(layer.imageId);
     if (revision === undefined) return undefined;
+    // Mid-stroke the pixels change every frame, and a JPEG of the old ones would hide the
+    // stroke: draw the layer plain until the stroke ends (its revision changes then).
+    if (this.host.busy(layer.imageId)) return undefined;
     const level = Math.max(1, Math.round(amount * STEP));
     const key = `${layer.imageId}@${level}`;
     const exact = this.entries.get(key);
@@ -112,6 +128,7 @@ export class JpegFilter {
     for (const [key, w] of [...this.wanted]) if (!this.asked.has(key) && newest.get(w.imageId) !== key) this.wanted.delete(key);
     this.used.clear();
     this.asked.clear();
+    this.releaseWorkerPixels();
   }
 
   /** True once a JPEG has been made in the worker (false if it fell back to the main thread). */
@@ -133,6 +150,7 @@ export class JpegFilter {
   dispose(): void {
     for (const [key, e] of this.entries) this.drop(key, e);
     this.wanted.clear();
+    clearTimeout(this.retryTimer);
     this.worker?.terminate();
     this.worker = null;
   }
@@ -152,12 +170,17 @@ export class JpegFilter {
       waiters.forEach((w) => w());
       return;
     }
-    if (this.host.busy()) {
-      setTimeout(() => this.pump(), 100);
+    // The newest request first: that is what the user is looking at. Images being painted
+    // wait for their stroke to end.
+    const ready = [...this.wanted.entries()].filter(([, w]) => !this.host.busy(w.imageId));
+    if (ready.length === 0) {
+      this.retryTimer ??= setTimeout(() => {
+        this.retryTimer = undefined;
+        this.pump();
+      }, 100);
       return;
     }
-    // The newest request first: that is what the user is looking at.
-    const [key, want] = [...this.wanted.entries()].pop()!;
+    const [key, want] = ready[ready.length - 1]!;
     this.wanted.delete(key);
     const revision = this.host.revisionOf(want.imageId);
     if (revision === undefined) {
@@ -184,13 +207,13 @@ export class JpegFilter {
       (err: unknown) => {
         this.running = false;
         if (err instanceof WorkerUnavailable) {
-          // Try again on the main thread.
+          // Try again (on the main thread if the worker is gone).
           if (!this.wanted.has(key)) this.wanted.set(key, want);
-          this.pump();
-          return;
+        } else if (!(err instanceof NoPixels)) {
+          // NoPixels is dropped quietly: the next frame that needs this JPEG asks again.
+          this.failed.add(`${key}#${revision}`);
+          this.host.changed(`Couldn't JPEG-ify: ${err instanceof Error ? err.message : String(err)}`);
         }
-        this.failed.add(`${key}#${revision}`);
-        this.host.changed(`Couldn't JPEG-ify: ${err instanceof Error ? err.message : String(err)}`);
         this.pump();
       },
     );
@@ -202,32 +225,61 @@ export class JpegFilter {
    */
   private async encode(pixelsKey: string, imageId: ImageId, quality: number, rounds: number): Promise<ImageBitmap> {
     const worker = this.getWorker();
-    const send = worker && this.workerPixels !== pixelsKey;
-    const pixels = !worker || send ? this.host.readPixels(imageId) : undefined;
-    if ((!worker || send) && !pixels) throw new Error("the layer's pixels can't be read");
-    if (worker) {
+    const send = !worker || this.workerPixels !== pixelsKey;
+    const pixels = send ? await this.host.readPixels(imageId) : undefined;
+    if (send && !pixels) throw new NoPixels("the layer's pixels can't be read right now");
+    if (worker && this.worker === worker) {
       const id = ++this.serial;
       const message: WorkerRequest = { id, pixelsKey, pixels, quality, rounds };
       this.workerPixels = pixelsKey;
       const reply = await new Promise<WorkerReply>((resolve) => {
-        this.replies.set(id, resolve);
+        const timer = setTimeout(() => {
+          // Stuck (e.g. the worker ran out of memory without an error event).
+          this.replies.delete(id);
+          this.restartWorker();
+          resolve({ id, error: "JPEG worker timed out" });
+        }, JOB_TIMEOUT_MS);
+        this.replies.set(id, (r) => {
+          clearTimeout(timer);
+          resolve(r);
+        });
         worker.postMessage(message, pixels ? [pixels.data.buffer] : []);
       });
       if ("bitmap" in reply) return reply.bitmap;
       this.workerPixels = undefined;
-      if (reply.error === MISSING_PIXELS) throw new WorkerUnavailable(reply.error);
-      // The worker can't encode (e.g. no 2D OffscreenCanvas): use the main thread from now on.
-      this.worker?.terminate();
-      this.worker = null;
+      if (reply.error !== MISSING_PIXELS) this.restartWorker();
       throw new WorkerUnavailable(reply.error);
     }
-    const job: JpegJob = { pixels: pixels!, quality, rounds };
+    if (!pixels) throw new NoPixels("the layer's pixels can't be read right now");
+    // The fallback where workers can't draw: the encode itself is async in the browser, but
+    // preparing the canvas costs a frame or two on a 4K layer.
+    const job: JpegJob = { pixels, quality, rounds };
     return encodeJpeg(job, (w, h) => {
       const c = document.createElement("canvas");
       c.width = w;
       c.height = h;
       return c;
     });
+  }
+
+  /** Ends the worker. It is started again for the next job, or, after too many restarts, not at all. */
+  private restartWorker(): void {
+    for (const [id, reply] of this.replies) reply({ id, error: "JPEG worker failed" });
+    this.replies.clear();
+    this.worker?.terminate();
+    this.workerPixels = undefined;
+    this.worker = this.restarts++ < WORKER_RESTARTS ? undefined : null;
+  }
+
+  /** Tells the worker to let go of pixels nothing will encode again (up to 64 MB). */
+  private releaseWorkerPixels(): void {
+    const held = this.workerPixels;
+    if (!held || this.running || !this.worker) return;
+    const imageId = imageOfPixelsKey(held);
+    for (const e of this.entries.values()) if (e.imageId === imageId) return;
+    for (const w of this.wanted.values()) if (w.imageId === imageId) return;
+    this.worker.postMessage({ id: 0, release: true } satisfies WorkerRequest);
+    this.workerPixels = undefined;
   }
 
   private getWorker(): Worker | null {
@@ -239,14 +291,8 @@ export class JpegFilter {
         this.replies.delete(e.data.id);
         reply?.(e.data);
       };
-      worker.onerror = () => {
-        // The worker didn't load: fail what it holds, so those encodes retry here.
-        for (const [id, reply] of this.replies) reply({ id, error: "JPEG worker failed" });
-        this.replies.clear();
-        this.worker?.terminate();
-        this.worker = null;
-        this.workerPixels = undefined;
-      };
+      // The worker didn't load or crashed: fail what it holds, so those encodes retry.
+      worker.onerror = () => this.restartWorker();
       this.worker = worker;
     } catch {
       this.worker = null;

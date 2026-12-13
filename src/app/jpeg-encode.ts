@@ -12,14 +12,19 @@ export interface JpegJob {
   readonly rounds: number;
 }
 
-/** A job for the worker. `pixels` may be left out if the worker holds `pixelsKey` already. */
-export interface WorkerRequest {
-  readonly id: number;
-  readonly pixelsKey: string;
-  readonly pixels?: RgbaImage;
-  readonly quality: number;
-  readonly rounds: number;
-}
+/**
+ * A message for the worker: a job (`pixels` may be left out if the worker holds
+ * `pixelsKey` already), or `release` to drop the pixels it holds.
+ */
+export type WorkerRequest =
+  | {
+      readonly id: number;
+      readonly pixelsKey: string;
+      readonly pixels?: RgbaImage;
+      readonly quality: number;
+      readonly rounds: number;
+    }
+  | { readonly id: 0; readonly release: true };
 
 export type WorkerReply = { id: number; bitmap: ImageBitmap } | { id: number; error: string };
 

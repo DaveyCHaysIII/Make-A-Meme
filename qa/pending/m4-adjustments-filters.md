@@ -1,4 +1,4 @@
-# QA: M4 Adjustments and filters  (PR #36)
+# QA: M4 Adjustments and filters  (PR #36, review fixes in PR #<fixes>)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
@@ -22,7 +22,8 @@ The new controls are in the Properties section of the Layers panel, under **Adju
 - [ ] Put JPEG on the sticker with the transparent background → the artifacts stay inside the sticker; its edges and the transparent area stay transparent (no black box)
 - [ ] Drag **Poster** → fewer, flatter colour bands as you go left; at the far left it says "Off"
 - [ ] Click **Reset** next to Filters → all three filters turn off
-- [ ] Paint a brush stroke on a layer with JPEG on → while you paint, the layer may show without JPEG; a moment after you let go the JPEG look comes back, including on the new paint
+- [ ] Paint a stroke on a layer, put JPEG on it, then paint another stroke → you see each stroke as you paint it (the layer shows without JPEG meanwhile); a moment after you let go the JPEG look comes back, including on the new paint
+- [ ] With JPEG on the big photo, paint a stroke on a *different* layer, then change the photo's JPEG amount → the photo's JPEG updates without waiting, and the stroke is smooth
 - [ ] Duplicate an adjusted layer (Ctrl+J) → the copy has the same look and the same slider values
 - [ ] Select another layer → the sliders show that layer's own values
 
