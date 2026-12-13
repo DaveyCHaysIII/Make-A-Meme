@@ -1,4 +1,4 @@
-# QA: M4 Adjustments and filters  (issue #35, PR #<number>)
+# QA: M4 Adjustments and filters  (PR #36)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
