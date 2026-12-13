@@ -62,9 +62,13 @@ test.describe("layout", () => {
     await openApp(page);
     for (const t of ["move", "scissors", "brush", "eraser", "text", "crop", "eyedropper"])
       await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
-    await page.getByTestId("tool-brush").click({ force: true }); // aria-disabled, but still clickable
-    await expect(page.getByTestId("status")).toContainText("Brush arrives in M3b");
+    await page.getByTestId("tool-crop").click({ force: true }); // aria-disabled, but still clickable
+    await expect(page.getByTestId("status")).toContainText("Crop arrives in M7");
     await expect(page.getByTestId("tool-move")).toHaveAttribute("aria-pressed", "true");
+    for (const t of ["brush", "eraser", "eyedropper"]) {
+      await page.getByTestId(`tool-${t}`).click();
+      await expect(page.getByTestId(`tool-${t}`)).toHaveAttribute("aria-pressed", "true");
+    }
     await page.getByTestId("tool-scissors").click();
     await expect(page.getByTestId("tool-scissors")).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("t");
@@ -316,37 +320,63 @@ test.describe("files panel", () => {
   test.beforeEach(async ({ page }) => setup(page));
   const items = (page: Page) => page.getByTestId("file-item");
 
-  test("click selects a file; Delete removes it and leaves the layers alone", async ({ page }) => {
+  test("click selects a file; Delete removes it and every layer placed from it", async ({ page }) => {
     await items(page).nth(0).click();
     await expect(items(page).nth(0)).toHaveClass(/selected/);
     // Only one thing is selected: choosing a file deselects the layer.
     expect(await hooks(page).selectedName()).toBeNull();
     await page.keyboard.press("Delete");
     expect(await hooks(page).fileNames()).toEqual(["sticker"]);
-    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
+    expect(await hooks(page).layerNames()).toEqual(["sticker"]);
+    await expect(page.getByTestId("status")).toContainText("Removed bg and its layer");
     // The next file is selected, so Backspace removes that one too.
     await expect(items(page).nth(0)).toHaveClass(/selected/);
     await page.keyboard.press("Backspace");
     await expect(items(page)).toHaveCount(0);
-    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "0");
   });
 
-  test("a layer placed from a removed file still draws, through undo and redo", async ({ page }) => {
-    const before = await hooks(page).readPixels();
-    const stickerThumb = page.getByTestId("layer-row").nth(0).locator(".thumb img");
-    await expect(stickerThumb).toHaveCount(1);
+  test("undo brings back a removed file and its layers, in place, as one step", async ({ page }) => {
+    const api = hooks(page);
+    // Place the sticker a second time, so two layers come from it.
+    await items(page).nth(1).dblclick();
+    expect(await api.layerNames()).toEqual(["bg", "sticker", "sticker"]);
+    const before = await api.readPixels();
+    const depth = await api.undoDepth();
     await items(page).nth(1).click();
     await page.keyboard.press("Delete");
-    expect(await hooks(page).fileNames()).toEqual(["bg"]);
-    // The layer keeps its thumbnail, and it still loads (the URL wasn't revoked).
-    await expect(stickerThumb).toHaveCount(1);
-    expect(await stickerThumb.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
-    expect(await hooks(page).readPixels()).toEqual(before);
+    expect(await api.fileNames()).toEqual(["bg"]);
+    expect(await api.layerNames()).toEqual(["bg"]);
+    expect(await api.undoDepth()).toBe(depth + 1);
+    expect(await api.undoLabel()).toBe("Remove file");
+
     await page.keyboard.press("Control+z");
-    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "1");
+    expect(await api.fileNames()).toEqual(["bg", "sticker"]);
+    expect(await api.layerNames()).toEqual(["bg", "sticker", "sticker"]);
+    expect(await api.readPixels()).toEqual(before);
+    // The file's thumbnail still loads (it wasn't revoked), and it can be placed again.
+    const thumb = items(page).nth(1).locator("img");
+    expect(await thumb.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
+
     await page.keyboard.press("Control+y");
-    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
-    expect(await hooks(page).readPixels()).toEqual(before);
+    expect(await api.fileNames()).toEqual(["bg"]);
+    expect(await api.layerNames()).toEqual(["bg"]);
+    await page.keyboard.press("Control+z");
+    await items(page).nth(1).dblclick();
+    expect(await api.layerNames()).toEqual(["bg", "sticker", "sticker", "sticker"]);
+  });
+
+  test("a painted layer goes with the file it was placed from", async ({ page }) => {
+    const api = hooks(page);
+    await api.selectLayer("sticker");
+    await api.replayStroke({ tool: "brush", points: [{ x: 180, y: 150 }, { x: 220, y: 150 }], settings: { size: 6 } });
+    expect((await api.layer("sticker"))!.painted).toBe(true);
+    await items(page).nth(1).click();
+    await page.keyboard.press("Delete");
+    expect(await api.layerNames()).toEqual(["bg"]);
+    await page.keyboard.press("Control+z");
+    expect(await api.layerNames()).toEqual(["bg", "sticker"]);
+    expect((await api.layer("sticker"))!.painted).toBe(true);
   });
 
   test("selecting a layer again makes Delete remove the layer, not the file", async ({ page }) => {

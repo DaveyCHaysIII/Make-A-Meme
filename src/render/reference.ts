@@ -8,6 +8,7 @@ import { apply, invert, layerToDoc } from "../model/transform";
 import { compositePixel, type Rgba } from "./blend";
 import type { CompositeOptions } from "./compositor";
 import { referenceMask, sampleGray } from "./mask-reference";
+import { PaintImage } from "./paint-image";
 import { premultiply, type RgbaImage } from "./pixels";
 
 /** Bilinear sample of a premultiplied image at normalised (u, v), clamped to the edge, like GL_LINEAR. */
@@ -41,7 +42,7 @@ function sampleLinear(img: RgbaImage, u: number, v: number): Rgba {
 /** Composites `doc` and returns straight-alpha RGBA, like Compositor.readPixels(). */
 export function referenceComposite(
   doc: Doc,
-  images: ReadonlyMap<ImageId, RgbaImage>,
+  images: ReadonlyMap<ImageId, RgbaImage | PaintImage>,
   options: CompositeOptions = {},
 ): RgbaImage {
   const { width, height } = doc;
@@ -51,7 +52,13 @@ export function referenceComposite(
     if (!layer.visible || layer.opacity <= 0) continue;
     const straight = images.get(layer.imageId);
     if (!straight) throw new Error(`Missing image ${layer.imageId}`);
-    const src = premultiply(straight);
+    // PaintImages are premultiplied already.
+    const src = straight instanceof PaintImage ? straight : premultiply(straight);
+    const editSource = layer.maskId ? images.get(layer.maskId) : undefined;
+    if (layer.maskId && !(editSource instanceof PaintImage && editSource.channels === 1)) {
+      throw new Error(`Missing mask edit ${layer.maskId}`);
+    }
+    const edit = editSource instanceof PaintImage ? editSource : undefined;
     const toLocal = invert(layerToDoc(layer.transform, layer.width, layer.height));
     const sx = Math.abs(layer.transform.scaleX);
     const sy = Math.abs(layer.transform.scaleY);
@@ -68,7 +75,8 @@ export function referenceComposite(
         const s = sampleLinear(src, lx / layer.width, ly / layer.height);
         let m = mask ? sampleGray(mask, lx / layer.width, ly / layer.height) : 1;
         if (invertMask) m = 1 - m;
-        if (mask) m += (1 - m) * ghost;
+        if (edit) m = Math.min(1, Math.max(0, m + (sampleGray(edit, lx / layer.width, ly / layer.height) * 255 - 128) / 127));
+        if (mask || edit) m += (1 - m) * ghost;
         const k = cov * m * layer.opacity;
         const o = (y * width + x) * 4;
         const dst: Rgba = [acc[o]!, acc[o + 1]!, acc[o + 2]!, acc[o + 3]!];

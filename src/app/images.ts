@@ -4,6 +4,7 @@
  */
 import type { ImageId } from "../model/document";
 import type { LayerSource } from "../render/compositor";
+import { PaintImage } from "../render/paint-image";
 
 let counter = 0;
 
@@ -73,10 +74,11 @@ export async function cropSource(
   source: LayerSource,
   rect: { x: number; y: number; width: number; height: number },
 ): Promise<LayerSource> {
+  if (source instanceof PaintImage) return source.crop(rect);
   if (typeof ImageBitmap !== "undefined" && source instanceof ImageBitmap) {
     return createImageBitmap(source, rect.x, rect.y, rect.width, rect.height, { premultiplyAlpha: "premultiply" });
   }
-  const img = source as Exclude<LayerSource, ImageBitmap>;
+  const img = source as Exclude<LayerSource, ImageBitmap | PaintImage>;
   const data = new Uint8Array(rect.width * rect.height * 4);
   for (let y = 0; y < rect.height; y++) {
     const from = ((rect.y + y) * img.width + rect.x) * 4;

@@ -4,7 +4,7 @@
 import { findLayer, type LayerId } from "../model/document";
 import type { Transform } from "../model/transform";
 import type { Editor } from "../app/editor";
-import { hitTestLayers, rotateFromPointer, scaleFromHandle, translate, type ScaleHandle } from "./transform-math";
+import { rotateFromPointer, scaleFromHandle, translate, type ScaleHandle } from "./transform-math";
 
 export type HandleId = ScaleHandle | "rotate";
 
@@ -38,7 +38,7 @@ export class MoveTool {
       return;
     }
 
-    const hit = hitTestLayers(editor.doc, doc[0], doc[1]);
+    const hit = editor.hitTest(doc[0], doc[1]);
     editor.select(hit ?? null);
     const layer = hit ? findLayer(editor.doc, hit) : undefined;
     if (layer) this.drag = { kind: "move", id: layer.id, start: layer.transform, from: doc };

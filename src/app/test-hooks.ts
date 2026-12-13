@@ -6,7 +6,9 @@
 import { addLayerCommand } from "../commands/layer-commands";
 import type { Cutout } from "../model/cutout";
 import { EMPTY_DOC, resizeCanvas, type ImageLayer } from "../model/document";
-import type { Editor } from "./editor";
+import type { Editor, ToolId } from "./editor";
+import type { BrushSettings } from "./painting";
+import { PaintImage } from "../render/paint-image";
 import { newId } from "./images";
 
 export interface RawImage {
@@ -27,6 +29,27 @@ export interface LayerInfo {
   width: number;
   height: number;
   cutout?: Cutout;
+  /** The image is a painted copy (or a Paint layer's own pixels). */
+  painted: boolean;
+  hasMaskEdit: boolean;
+  fileId?: string;
+}
+
+export interface PaintPixels {
+  width: number;
+  height: number;
+  channels: number;
+  /** Premultiplied RGBA, or one byte per pixel for a mask edit. */
+  data: number[];
+}
+
+export interface StrokeReplay {
+  tool: Extract<ToolId, "brush" | "eraser">;
+  /** Document points, as the pointer reported them. */
+  points: { x: number; y: number }[];
+  alt?: boolean;
+  settings?: Partial<BrushSettings>;
+  color?: string;
 }
 
 export interface TestHooks {
@@ -48,7 +71,15 @@ export interface TestHooks {
   view(): { zoom: number; offsetX: number; offsetY: number };
   fileNames(): string[];
   undoDepth(): number;
+  undoLabel(): string | undefined;
   render(): void;
+  /** Replays a recorded stroke through the tool, as pointer events would. */
+  replayStroke(stroke: StrokeReplay): void;
+  /** A layer's painted pixels, or its mask edit with `mask`; null if it has none. */
+  paintPixels(name: string, mask?: boolean): PaintPixels | null;
+  brushColor(): string;
+  /** Selects a layer by name, or nothing with null. */
+  selectLayer(name: string | null): void;
 }
 
 export function installTestHooks(editor: Editor): void {
@@ -97,7 +128,14 @@ export function installTestHooks(editor: Editor): void {
     },
     layer(name) {
       const l = editor.doc.layers.find((x) => x.name === name);
-      return l && { ...l, transform: { ...l.transform } };
+      return (
+        l && {
+          ...l,
+          transform: { ...l.transform },
+          painted: editor.images.get(l.imageId) instanceof PaintImage,
+          hasMaskEdit: !!l.maskId,
+        }
+      );
     },
     selectedName() {
       return editor.selectedLayer?.name ?? null;
@@ -110,6 +148,34 @@ export function installTestHooks(editor: Editor): void {
     },
     undoDepth() {
       return editor.history.undoDepth;
+    },
+    undoLabel() {
+      return editor.history.undoLabel;
+    },
+    replayStroke({ tool, points, alt = false, settings, color }) {
+      editor.setTool(tool);
+      if (settings && tool === "eraser") editor.setEraserSettings(settings);
+      else if (settings) editor.setBrushSettings(settings);
+      if (color) editor.setBrushColor(color);
+      const [first, ...rest] = points;
+      if (!first) return;
+      if (!editor.brush.pointerDown(first, [0, 0], { alt })) return;
+      for (const p of rest) editor.brush.pointerMove([p], null);
+      editor.brush.pointerUp();
+    },
+    paintPixels(name, mask = false) {
+      const l = editor.doc.layers.find((x) => x.name === name);
+      const id = l && (mask ? l.maskId : l.imageId);
+      const img = id ? editor.images.get(id) : undefined;
+      if (!(img instanceof PaintImage)) return null;
+      editor.compositor.syncTiles(id!);
+      return { width: img.width, height: img.height, channels: img.channels, data: Array.from(img.data) };
+    },
+    brushColor() {
+      return editor.brushColorHex;
+    },
+    selectLayer(name) {
+      editor.select(name === null ? null : (editor.doc.layers.find((l) => l.name === name)?.id ?? null));
     },
     render() {
       editor.render();

@@ -38,6 +38,7 @@ export function CanvasView({ editor, onInput }: { editor: Editor; onInput: (inpu
     <main class={`viewport tool-${editor.tool}`} ref={area} data-testid="viewport">
       {editor.tool === "move" && <TransformOverlay editor={editor} />}
       {editor.tool === "scissors" && <ScissorsOverlay editor={editor} />}
+      {(editor.tool === "brush" || editor.tool === "eraser") && <BrushOverlay editor={editor} />}
       {editor.tool === "scissors" && !isEmpty(editor.doc) && (
         <div class="canvas-hint" data-testid="scissors-hint">
           {scissorsHint(editor)}
@@ -163,4 +164,18 @@ function scissorsHint(editor: Editor): string {
   }
   if (layer.cutout) return "Drag a point to move it, or an edge to add one · New shape: Shift adds, Alt cuts a hole";
   return "Click around what to keep, or hold and drag to draw";
+}
+
+/** The brush outline under the pointer, at the brush's size on screen. */
+function BrushOverlay({ editor }: { editor: Editor }) {
+  const cursor = editor.brush.cursor;
+  if (!cursor || isEmpty(editor.doc)) return null;
+  const settings = editor.tool === "eraser" ? editor.eraserSettings : editor.brushSettings;
+  const r = Math.max(1, (settings.size / 2) * editor.view.zoom);
+  return (
+    <svg class="overlay" data-testid="brush-overlay">
+      <circle class="brush-outline-dark" cx={cursor[0]} cy={cursor[1]} r={r} />
+      <circle class="brush-outline" data-testid="brush-outline" cx={cursor[0]} cy={cursor[1]} r={r} />
+    </svg>
+  );
 }

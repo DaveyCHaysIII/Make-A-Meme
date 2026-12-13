@@ -1,5 +1,6 @@
 import { TOOLS, type Editor } from "../app/editor";
 import { MAX_FEATHER } from "../model/cutout";
+import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, type BrushSettings } from "../app/painting";
 import { Icon } from "./icons";
 
 export function Toolbar({ editor }: { editor: Editor }) {
@@ -39,6 +40,14 @@ export function Toolbar({ editor }: { editor: Editor }) {
           </>
         )}
         {editor.tool === "scissors" && <ScissorsOptions editor={editor} />}
+        {editor.tool === "brush" && <BrushOptions editor={editor} eraser={false} />}
+        {editor.tool === "eraser" && <BrushOptions editor={editor} eraser={true} />}
+        {editor.tool === "eyedropper" && (
+          <>
+            <ColorField editor={editor} />
+            <span class="muted">Click the canvas to pick the brush colour</span>
+          </>
+        )}
       </div>
     </header>
   );
@@ -81,6 +90,75 @@ function ScissorsOptions({ editor }: { editor: Editor }) {
       <button class="opt text" disabled={!cutout} data-testid="remove-cutout" title="Show the whole image again" onClick={() => editor.removeCutout()}>
         Remove cut-out
       </button>
+    </>
+  );
+}
+
+function ColorField({ editor }: { editor: Editor }) {
+  return (
+    <label class="opt-field" title="Brush colour (Alt-click the canvas to pick one)">
+      <span>Colour</span>
+      <input
+        type="color"
+        value={editor.brushColorHex}
+        data-testid="brush-color"
+        onInput={(e) => editor.setBrushColor(e.currentTarget.value)}
+      />
+    </label>
+  );
+}
+
+function BrushOptions({ editor, eraser }: { editor: Editor; eraser: boolean }) {
+  const settings = eraser ? editor.eraserSettings : editor.brushSettings;
+  const set = (patch: Partial<BrushSettings>) => (eraser ? editor.setEraserSettings(patch) : editor.setBrushSettings(patch));
+  const percent = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <>
+      {eraser && (
+        <span class="muted" title="Hold Alt and drag to bring erased pixels back">
+          Alt: restore
+        </span>
+      )}
+      {!eraser && <ColorField editor={editor} />}
+      <label class="opt-field brush-field" title="Diameter in canvas pixels ( [ and ] )">
+        <span>Size</span>
+        <input
+          type="range"
+          min={MIN_BRUSH_SIZE}
+          max={MAX_BRUSH_SIZE}
+          step="1"
+          value={settings.size}
+          data-testid="brush-size"
+          onInput={(e) => set({ size: Number(e.currentTarget.value) })}
+        />
+        <output data-testid="brush-size-value">{settings.size}px</output>
+      </label>
+      <label class="opt-field brush-field" title="Hardness: a hard or soft edge">
+        <span>Hard</span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value={Math.round(settings.hardness * 100)}
+          data-testid="brush-hardness"
+          onInput={(e) => set({ hardness: Number(e.currentTarget.value) / 100 })}
+        />
+        <output data-testid="brush-hardness-value">{percent(settings.hardness)}</output>
+      </label>
+      <label class="opt-field brush-field" title={eraser ? "How much one stroke erases" : "How strongly one stroke covers"}>
+        <span>{eraser ? "Strength" : "Opacity"}</span>
+        <input
+          type="range"
+          min="1"
+          max="100"
+          step="1"
+          value={Math.round(settings.opacity * 100)}
+          data-testid="brush-opacity"
+          onInput={(e) => set({ opacity: Number(e.currentTarget.value) / 100 })}
+        />
+        <output data-testid="brush-opacity-value">{percent(settings.opacity)}</output>
+      </label>
     </>
   );
 }

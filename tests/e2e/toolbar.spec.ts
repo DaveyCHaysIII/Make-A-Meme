@@ -29,7 +29,7 @@ test.describe("tool bar fits on one line", () => {
 
   // 1280 px is the desktop window's default width and 800 px its minimum (src-tauri/tauri.conf.json).
   for (const width of [1400, 1280, 1100, 960, 800]) {
-    for (const tool of ["move", "scissors"] as const) {
+    for (const tool of ["move", "scissors", "brush", "eraser", "eyedropper"] as const) {
       test(`${tool} options at ${width} px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 700 });
         await page.getByTestId(`tool-${tool}`).click();
