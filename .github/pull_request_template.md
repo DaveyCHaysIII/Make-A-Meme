@@ -11,6 +11,12 @@ Closes #
 - [ ] `cargo clippy` (if Rust changed)
 - [ ] Screenshots of the feature in the browser build attached below
 
+## Code review
+
+<!-- Feature PRs: run /code-review before asking for a merge. List each finding and its
+     outcome (fixed, or not changed and why). "No findings" is a valid answer; an empty
+     section is not. Docs/CI-only PRs: write "n/a (no code)". -->
+
 ## QA tasks
 
 <!-- Feature PRs: add qa/pending/<feature>.md (copy qa/TEMPLATE.md) and name it here.
