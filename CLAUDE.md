@@ -66,6 +66,10 @@ Before opening a PR, all of these must pass: lint, typecheck, test, e2e, clippy.
 - **Every release PR (dev → main) updates `README.md`**: status, what's new, and a screenshot
   if the UI changed. The `readme-updated` check enforces it (README changed since the last release and
   names the new version).
+- **Images in the README, docs and PRs are real screenshots of the app** (the release they
+  describe, or the PR's own build), even if that means an empty canvas. Never generated,
+  drawn or edited pictures, and never a screenshot showing features the release doesn't
+  have. Test fixtures (gradients, rings) are test data and stay in tests.
 - **Decisions made in chat get written down** before the work they affect: an ADR in
   `docs/adr/` for lasting choices, the milestone issue for feature details. Process changes
   also get an entry in `docs/BUILDING-WITH-AGENTS.md`.

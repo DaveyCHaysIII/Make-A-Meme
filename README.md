@@ -11,7 +11,9 @@ No subscription, no accounts, no AI-generated images, no network.
 > (M5), and copying or saving the finished meme (M6), are next. See
 > [`docs/SPEC.md`](docs/SPEC.md) for the plan.
 
-![MemeForge with a photo loaded: Files panel on the left, the canvas, and the Layers panel with the colour adjustments on the right](docs/screenshots/readme-0.2.png)
+![MemeForge 0.2.0 as it opens: the tool bar, the Files panel, the empty canvas with "Drop images here", and the Layers panel](docs/screenshots/readme-0.2.png)
+
+*MemeForge 0.2.0, as it opens.*
 
 ## How to use (0.2.0)
 

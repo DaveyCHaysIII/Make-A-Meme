@@ -87,6 +87,13 @@ M4 merged without `/code-review`. The late review found three real bugs (#38). C
   ([ADR 5](adr/0005-no-macos-for-now.md), [ADR 6](adr/0006-fonts-come-from-the-os.md));
 - this changelog.
 
+### 2026-12-13: Real screenshots only
+The first README screenshot was of the development build, with a sunset the agent drew in
+code because it couldn't download a photo. It showed features the 0.2.0 release doesn't have,
+in a picture that wasn't real. The owner rejected it. Images in the README, docs and PRs are
+now real screenshots of the build they describe, even of an empty window (a `CLAUDE.md`
+rule).
+
 ### 2026-12-13: No pushes to a PR the owner was told is ready
 The owner merged the M3b/M4 code tour (#37) a moment before the agent pushed an update to
 it, so the update missed the merge. Once a PR is reported ready, the agent doesn't push to
