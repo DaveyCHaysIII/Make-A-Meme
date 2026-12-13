@@ -17,11 +17,17 @@ import {
   type RenderTarget,
   type Uniforms,
 } from "./gl";
+import type { Rect } from "../model/cutout";
+import { BrushRenderer, readTargetRect } from "./brush";
 import { MaskRenderer } from "./mask";
+import { PaintImage } from "./paint-image";
 import { premultiply, type RgbaImage } from "./pixels";
 
-/** Pixels for a layer: a decoded bitmap (already premultiplied) or raw straight-alpha RGBA. */
-export type LayerSource = ImageBitmap | RgbaImage;
+/**
+ * Pixels for a layer: a decoded bitmap (already premultiplied), raw straight-alpha RGBA, or
+ * a PaintImage that the brush and eraser change (premultiplied RGBA, or a 1-channel mask edit).
+ */
+export type LayerSource = ImageBitmap | RgbaImage | PaintImage;
 
 export type SourceLookup = (id: ImageId) => LayerSource | undefined;
 
@@ -41,6 +47,8 @@ uniform sampler2D u_src;
 uniform sampler2D u_mask;
 uniform bool u_hasMask;
 uniform bool u_invertMask;
+uniform sampler2D u_edit;  // eraser mask edit: 128/255 leaves the mask, below hides, above shows
+uniform bool u_hasEdit;
 uniform float u_ghost;   // 0..1: how much of the cut-out's hidden part to show (view only)
 uniform mat3 u_docToLocal;
 uniform vec2 u_srcSize;
@@ -60,8 +68,12 @@ void main() {
   if (u_hasMask) {
     mask = texture(u_mask, local / u_srcSize).r;
     if (u_invertMask) mask = 1.0 - mask;
-    mask += (1.0 - mask) * u_ghost;
   }
+  if (u_hasEdit) {
+    float e = texture(u_edit, local / u_srcSize).r * 255.0;
+    mask = clamp(mask + (e - 128.0) / 127.0, 0.0, 1.0);
+  }
+  if (u_hasMask || u_hasEdit) mask += (1.0 - mask) * u_ghost;
   vec4 src = texture(u_src, local / u_srcSize) * (cov * mask * u_opacity);
   outColor = compositePremul(u_blendMode, dst, src);
 }
@@ -71,9 +83,10 @@ void main() {
 const UNPREMULTIPLY_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D u_src;
+uniform ivec2 u_offset;
 out vec4 outColor;
 void main() {
-  vec4 c = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0);
+  vec4 c = texelFetch(u_src, ivec2(gl_FragCoord.xy) + u_offset, 0);
   outColor = c.a > 0.0 ? vec4(clamp(c.rgb / c.a, 0.0, 1.0), clamp(c.a, 0.0, 1.0)) : vec4(0.0);
 }
 `;
@@ -93,6 +106,11 @@ interface CachedTexture {
   source: LayerSource;
 }
 
+interface PaintTarget {
+  image: PaintImage;
+  target: RenderTarget;
+}
+
 export class Compositor {
   private readonly layerProgram: WebGLProgram;
   private readonly layerU: Uniforms;
@@ -102,7 +120,10 @@ export class Compositor {
   private readonly halfFloat: boolean;
   private readonly textures = new Map<ImageId, CachedTexture>();
   private readonly masks = new Map<LayerId, CachedMask>();
+  /** GPU copies of PaintImages. While a stroke runs these are ahead of the CPU copy. */
+  private readonly paintTargets = new Map<ImageId, PaintTarget>();
   private readonly maskRenderer: MaskRenderer;
+  readonly brush: BrushRenderer;
   private targets: [RenderTarget, RenderTarget] | null = null;
   private result: RenderTarget | null = null;
   private _generation = 0;
@@ -119,6 +140,8 @@ export class Compositor {
       "u_mask",
       "u_hasMask",
       "u_invertMask",
+      "u_edit",
+      "u_hasEdit",
       "u_ghost",
       "u_docToLocal",
       "u_srcSize",
@@ -127,7 +150,7 @@ export class Compositor {
       "u_blendMode",
     ]);
     this.unpremulProgram = compileProgram(gl, FULLSCREEN_VS, UNPREMULTIPLY_FS);
-    this.unpremulU = uniforms(gl, this.unpremulProgram, ["u_src"]);
+    this.unpremulU = uniforms(gl, this.unpremulProgram, ["u_src", "u_offset"]);
     const vao = gl.createVertexArray();
     if (!vao) throw new Error("createVertexArray failed");
     this.vao = vao;
@@ -135,6 +158,7 @@ export class Compositor {
     this.halfFloat = !!gl.getExtension("EXT_color_buffer_float");
     this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     this.maskRenderer = new MaskRenderer(gl);
+    this.brush = new BrushRenderer(gl);
   }
 
   /** Renders `doc` and returns the premultiplied result, or null for an empty document. */
@@ -156,6 +180,7 @@ export class Compositor {
     gl.uniform1i(this.layerU.u_dst!, 0);
     gl.uniform1i(this.layerU.u_src!, 1);
     gl.uniform1i(this.layerU.u_mask!, 2);
+    gl.uniform1i(this.layerU.u_edit!, 3);
 
     for (const layer of doc.layers) {
       if (!layer.visible || layer.opacity <= 0) continue;
@@ -198,6 +223,7 @@ export class Compositor {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, src.texture);
       gl.uniform1i(this.unpremulU.u_src!, 0);
+      gl.uniform2i(this.unpremulU.u_offset!, 0, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       const data = new Uint8Array(out.width * out.height * 4);
       gl.readPixels(0, 0, out.width, out.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
@@ -209,12 +235,119 @@ export class Compositor {
     }
   }
 
+  /**
+   * Composites `doc` and reads the straight-alpha colour of one canvas pixel, or null
+   * outside the canvas.
+   */
+  samplePixel(doc: Doc, x: number, y: number): [number, number, number, number] | null {
+    const { gl } = this;
+    const px = Math.floor(x);
+    const py = Math.floor(y);
+    if (px < 0 || py < 0 || px >= doc.width || py >= doc.height) return null;
+    const src = this.composite(doc);
+    if (!src) return null;
+    const out = createRenderTarget(gl, 1, 1, gl.RGBA8);
+    try {
+      gl.bindVertexArray(this.vao);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.framebuffer);
+      gl.viewport(0, 0, 1, 1);
+      gl.useProgram(this.unpremulProgram);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, src.texture);
+      gl.uniform1i(this.unpremulU.u_src!, 0);
+      gl.uniform2i(this.unpremulU.u_offset!, px, py);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const data = new Uint8Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return [data[0]!, data[1]!, data[2]!, data[3]!];
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindVertexArray(null);
+      deleteRenderTarget(gl, out);
+    }
+  }
+
   /** Deletes the GPU texture for an image that is no longer needed. */
   releaseImage(id: ImageId): void {
     const t = this.textures.get(id);
-    if (!t) return;
-    this.gl.deleteTexture(t.texture);
+    if (t) this.gl.deleteTexture(t.texture);
     this.textures.delete(id);
+    const p = this.paintTargets.get(id);
+    if (p) deleteRenderTarget(this.gl, p.target);
+    this.paintTargets.delete(id);
+  }
+
+  /**
+   * The render target holding a PaintImage on the GPU, made from its CPU copy on first use.
+   * The brush draws into it directly.
+   */
+  paintTarget(id: ImageId): RenderTarget | undefined {
+    const image = this.lookup(id);
+    if (!(image instanceof PaintImage)) return undefined;
+    const cached = this.paintTargets.get(id);
+    if (cached && cached.image === image) return cached.target;
+    if (cached) deleteRenderTarget(this.gl, cached.target);
+    this.paintTargets.delete(id);
+    const { gl } = this;
+    const target = createRenderTarget(gl, image.width, image.height, image.channels === 4 ? gl.RGBA8 : gl.R8);
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const format = image.channels === 4 ? gl.RGBA : gl.RED;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, format, gl.UNSIGNED_BYTE, image.data);
+    this.paintTargets.set(id, { image, target });
+    return target;
+  }
+
+  /** Copies `rect` of a PaintImage's CPU pixels to its GPU copy (after undo or redo). */
+  uploadRect(id: ImageId, rect: Rect): void {
+    const cached = this.paintTargets.get(id);
+    if (!cached || cached.image !== this.lookup(id)) return;
+    const { gl } = this;
+    const { image } = cached;
+    gl.bindTexture(gl.TEXTURE_2D, cached.target.texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const format = image.channels === 4 ? gl.RGBA : gl.RED;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, rect.x, rect.y, rect.width, rect.height, format, gl.UNSIGNED_BYTE, image.readRect(rect));
+  }
+
+  /** Reads `rect` of a PaintImage's GPU copy. */
+  readPaintRect(id: ImageId, rect: Rect): Uint8Array | undefined {
+    const image = this.lookup(id);
+    const target = this.paintTarget(id);
+    if (!(image instanceof PaintImage) || !target) return undefined;
+    return readTargetRect(this.gl, target, rect, image.channels);
+  }
+
+  /**
+   * A paintable copy of any layer image, as premultiplied RGBA. Bitmaps are read back
+   * from their texture, so no colour is lost to un-premultiplying.
+   */
+  paintableCopy(id: ImageId): PaintImage | undefined {
+    const source = this.lookup(id);
+    if (!source) return undefined;
+    if (source instanceof PaintImage) {
+      if (source.channels !== 4) return undefined;
+      // The GPU copy may be ahead of the CPU copy during a stroke; normally they match.
+      return source.clone();
+    }
+    if (!(source instanceof ImageBitmap)) {
+      const p = premultiply(source);
+      return new PaintImage(p.width, p.height, 4, Uint8Array.from(p.data));
+    }
+    const tex = this.textureForSource(id, source);
+    const { gl } = this;
+    const fb = gl.createFramebuffer();
+    if (!fb) throw new Error("createFramebuffer failed");
+    try {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const data = new Uint8Array(source.width * source.height * 4);
+      gl.readPixels(0, 0, source.width, source.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return new PaintImage(source.width, source.height, 4, data);
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+    }
   }
 
   private drawLayer(layer: Layer, tex: WebGLTexture, from: RenderTarget, to: RenderTarget, ghost: number): void {
@@ -238,6 +371,10 @@ export class Compositor {
     gl.uniform1f(this.layerU.u_ghost!, Math.min(1, Math.max(0, ghost)));
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, mask ? mask.target.texture : null);
+    const edit = layer.maskId ? this.paintTarget(layer.maskId) : undefined;
+    gl.uniform1i(this.layerU.u_hasEdit!, edit ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, edit ? edit.texture : null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -286,7 +423,12 @@ export class Compositor {
   private textureFor(layer: Layer): WebGLTexture | undefined {
     const source = this.lookup(layer.imageId);
     if (!source) return undefined;
-    const cached = this.textures.get(layer.imageId);
+    if (source instanceof PaintImage) return source.channels === 4 ? this.paintTarget(layer.imageId)?.texture : undefined;
+    return this.textureForSource(layer.imageId, source);
+  }
+
+  private textureForSource(id: ImageId, source: ImageBitmap | RgbaImage): WebGLTexture {
+    const cached = this.textures.get(id);
     if (cached && cached.source === source) return cached.texture;
     if (cached) this.gl.deleteTexture(cached.texture);
 
@@ -299,7 +441,7 @@ export class Compositor {
       const p = premultiply(source);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, p.width, p.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, p.data);
     }
-    this.textures.set(layer.imageId, { texture, source });
+    this.textures.set(id, { texture, source });
     return texture;
   }
 
@@ -336,7 +478,10 @@ export class Compositor {
     this.textures.clear();
     this.masks.forEach((m) => deleteRenderTarget(gl, m.target));
     this.masks.clear();
+    this.paintTargets.forEach((p) => deleteRenderTarget(gl, p.target));
+    this.paintTargets.clear();
     this.maskRenderer.dispose();
+    this.brush.dispose();
     gl.deleteProgram(this.layerProgram);
     gl.deleteProgram(this.unpremulProgram);
     gl.deleteVertexArray(this.vao);

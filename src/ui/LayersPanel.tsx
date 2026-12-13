@@ -109,7 +109,7 @@ function LayerRow({ editor, layer, selected, index, dropTarget, onDragRow }: Row
   // Enter, Escape and blur can all fire for one edit (removing the input blurs it).
   // Only the first one counts.
   const renameDone = useRef(true);
-  const thumb = editor.thumbFor(layer.imageId);
+  const thumb = editor.layerThumb(layer);
 
   const startRename = () => {
     renameDone.current = false;

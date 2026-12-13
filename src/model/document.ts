@@ -31,6 +31,13 @@ export interface ImageLayer extends LayerBase {
   readonly height: number;
   /** Scissors cut-out: hides part of the layer without changing its pixels. */
   readonly cutout?: Cutout;
+  /**
+   * Eraser edits to the mask: a 1-channel image the size of the layer, where 128 leaves
+   * the cut-out as it is, lower values hide and higher values show.
+   */
+  readonly maskId?: ImageId;
+  /** The Files panel entry this layer was placed from, if any. */
+  readonly fileId?: string;
 }
 
 export type Layer = ImageLayer;

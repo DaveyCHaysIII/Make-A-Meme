@@ -310,6 +310,11 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 .opt-field output { min-width: 34px; color: var(--muted); }
 .opt-field:has(input:disabled) { opacity: 0.45; }
 .viewport.tool-scissors canvas { cursor: crosshair; }
+.viewport.tool-brush canvas, .viewport.tool-eraser canvas { cursor: none; }
+.viewport.tool-eyedropper canvas { cursor: crosshair; }
+.overlay .brush-outline { fill: none; stroke: #fff; stroke-width: 1; }
+.overlay .brush-outline-dark { fill: none; stroke: rgba(0, 0, 0, 0.6); stroke-width: 3; }
+.opt-field input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--border, #444); background: none; cursor: pointer; }
 
 /* Narrow windows: tool buttons go icon-only (their tooltips keep the name and key), then
    the wordmark hides and the Feather slider shortens, so the Scissors options fit down to

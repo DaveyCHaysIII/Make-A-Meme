@@ -6,7 +6,9 @@ import { onNativeFileDrop } from "../platform/drop";
 import { isImageName } from "./import";
 import { panBy, screenToDoc, wheelFactor } from "../render/view";
 import { MoveTool, type HandleId } from "../tools/move-tool";
-import type { Editor } from "./editor";
+import type { Editor, ToolId } from "./editor";
+
+const BRUSH_TOOLS: ReadonlySet<ToolId> = new Set(["brush", "eraser", "eyedropper"]);
 
 
 export interface CanvasInput {
@@ -50,6 +52,10 @@ export function attachCanvasInput(
     return [e.clientX - r.left, e.clientY - r.top];
   };
   const docPoint = (e: { clientX: number; clientY: number }) => screenToDoc(editor.view, ...local(e));
+  const docPointOf = (e: { clientX: number; clientY: number }) => {
+    const [x, y] = docPoint(e);
+    return { x, y };
+  };
   const setCursor = () => {
     area.classList.toggle("pan-ready", spaceHeld && !pan);
     area.classList.toggle("panning", !!pan);
@@ -78,6 +84,15 @@ export function attachCanvasInput(
       editor.scissors.pointerDown(local(e), { shift: e.shiftKey, alt: e.altKey });
       return;
     }
+    if (BRUSH_TOOLS.has(editor.tool)) {
+      if (editor.brush.pointerDown(docPointOf(e), local(e), { alt: e.altKey })) {
+        toolPointer = e.pointerId;
+        area.setPointerCapture(e.pointerId);
+      }
+      // Alt would focus the window menu on release; it means "pick" or "restore" here.
+      if (e.altKey) e.preventDefault();
+      return;
+    }
     if (editor.tool !== "move") return;
     const handle = (e.target as Element).closest<HTMLElement | SVGElement>("[data-handle]")?.dataset.handle as
       | HandleId
@@ -92,6 +107,11 @@ export function attachCanvasInput(
       editor.setView(panBy(editor.view, e.clientX - pan.x, e.clientY - pan.y));
       pan.x = e.clientX;
       pan.y = e.clientY;
+    } else if (BRUSH_TOOLS.has(editor.tool)) {
+      // Hover too, for the brush outline. Coalesced events keep fast strokes smooth.
+      if (toolPointer !== null && e.pointerId !== toolPointer) return;
+      const events = toolPointer !== null && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      editor.brush.pointerMove((events.length ? events : [e]).map(docPointOf), local(e));
     } else if (editor.tool === "scissors") {
       // Hover too, for the rubber-band line to the cursor.
       if (toolPointer === null || e.pointerId === toolPointer) editor.scissors.pointerMove(local(e));
@@ -101,6 +121,7 @@ export function attachCanvasInput(
   };
   const onPointerLeave = () => {
     if (editor.tool === "scissors" && toolPointer === null) editor.scissors.pointerMove(null);
+    if (BRUSH_TOOLS.has(editor.tool) && toolPointer === null) editor.brush.pointerMove([], null);
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -110,6 +131,7 @@ export function attachCanvasInput(
     } else if (e.pointerId === toolPointer) {
       toolPointer = null;
       if (editor.tool === "scissors") editor.scissors.pointerUp();
+      else if (BRUSH_TOOLS.has(editor.tool)) editor.brush.pointerUp();
       else moveTool.pointerUp();
     }
   };
@@ -123,6 +145,8 @@ export function attachCanvasInput(
       toolPointer = null;
       // A freehand stroke keeps what was drawn; a point drag is dropped.
       if (editor.tool === "scissors") editor.scissors.lostPointer();
+      // A stroke keeps what was painted.
+      else if (BRUSH_TOOLS.has(editor.tool)) editor.brush.pointerUp();
       else moveTool.cancel();
     }
   };
@@ -148,6 +172,9 @@ export function attachCanvasInput(
     } else if (e.key === "Escape" && moveTool.dragging) {
       toolPointer = null;
       moveTool.cancel();
+    } else if (e.key === "Escape" && editor.brush.stroking) {
+      toolPointer = null;
+      editor.brush.cancel();
     }
   };
   const onKeyUp = (e: KeyboardEvent) => {

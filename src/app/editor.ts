@@ -29,12 +29,16 @@ import { Compositor, type CompositeOptions } from "../render/compositor";
 import { centered, clampZoom, fitView, screenToDoc, zoomAt, type ViewState } from "../render/view";
 import { ScreenRenderer } from "../render/viewport";
 import { ScissorsTool } from "../tools/scissors-tool";
+import { BrushTool } from "../tools/brush-tool";
+import { hitTestLayers } from "../tools/transform-math";
+import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, Painter, type BrushSettings, type StrokeKind } from "./painting";
 import { flip, translate } from "../tools/transform-math";
 import { cropLayerCommand } from "../commands/cutout-commands";
 import { keptBounds, MAX_FEATHER } from "../model/cutout";
 import { FileLibrary, makeThumbnail, type FileEntry } from "./files";
 import { cropSource, ImageStore, MAX_IMPORT_SIDE, newId } from "./images";
 import { importToLibrary, type ImportResult } from "./import";
+import { PaintImage } from "../render/paint-image";
 
 export type ToolId = "move" | "scissors" | "brush" | "eraser" | "text" | "crop" | "eyedropper";
 
@@ -49,11 +53,11 @@ export interface ToolInfo {
 export const TOOLS: readonly ToolInfo[] = [
   { id: "move", label: "Move", key: "V" },
   { id: "scissors", label: "Scissors", key: "S" },
-  { id: "brush", label: "Brush", key: "B", comingIn: "M3b" },
-  { id: "eraser", label: "Eraser", key: "E", comingIn: "M3b" },
+  { id: "brush", label: "Brush", key: "B" },
+  { id: "eraser", label: "Eraser", key: "E" },
   { id: "text", label: "Text", key: "T", comingIn: "M5" },
   { id: "crop", label: "Crop", key: "C", comingIn: "M7" },
-  { id: "eyedropper", label: "Eyedropper", key: "I", comingIn: "M3b" },
+  { id: "eyedropper", label: "Eyedropper", key: "I" },
 ];
 
 export type Listener = () => void;
@@ -94,6 +98,11 @@ export class Editor {
   /** Thumbnails for images made in the editor (e.g. by cropping), which have no file. */
   private readonly imageThumbs = new Map<ImageId, string>();
   readonly scissors = new ScissorsTool(this);
+  readonly brush = new BrushTool(this);
+  private readonly painter = new Painter(this);
+  private _brushSettings: BrushSettings = { size: 30, hardness: 0.8, opacity: 1 };
+  private _eraserSettings: BrushSettings = { size: 40, hardness: 0.5, opacity: 1 };
+  private _color: readonly [number, number, number] = [255, 255, 255];
 
   constructor() {
     this.canvas = document.createElement("canvas");
@@ -226,7 +235,10 @@ export class Editor {
       this.setMessage(`${info.label} arrives in ${info.comingIn}`);
       return;
     }
-    if (tool !== this._tool) this.scissors.cancel();
+    if (tool !== this._tool) {
+      this.scissors.cancel();
+      this.brush.cancel();
+    }
     this._tool = tool;
     this.requestRender();
   }
@@ -260,6 +272,7 @@ export class Editor {
   }
 
   undo(): void {
+    if (this.painter.active) return;
     // Undo while drawing a shape drops the shape rather than an earlier edit.
     if (this.scissors.draft) return this.scissors.cancel();
     this._preview = null;
@@ -267,6 +280,7 @@ export class Editor {
   }
 
   redo(): void {
+    if (this.painter.active) return;
     // Keep a shape in progress unless there is something to redo.
     if (this.scissors.draft && !this.history.canRedo) return;
     this.scissors.cancel();
@@ -360,6 +374,7 @@ export class Editor {
           id: newId("layer"),
           name: f.name,
           imageId: f.imageId,
+          fileId: f.id,
           width: f.width,
           height: f.height,
           visible: true,
@@ -377,6 +392,11 @@ export class Editor {
 
   thumbFor(imageId: ImageId): string | undefined {
     return this.files.byImage(imageId)?.thumbUrl ?? this.imageThumbs.get(imageId);
+  }
+
+  /** A layer's thumbnail. A painted layer shows the file it came from (without the paint). */
+  layerThumb(layer: Layer): string | undefined {
+    return this.thumbFor(layer.imageId) ?? (layer.fileId ? this.files.get(layer.fileId)?.thumbUrl : undefined);
   }
 
   // ---- layer actions -----------------------------------------------------------------
@@ -482,6 +502,9 @@ export class Editor {
       if (cropped instanceof ImageBitmap) cropped.close();
       return;
     }
+    // The eraser's mask edit is trimmed with the pixels.
+    const edit = layer.maskId ? this.images.get(layer.maskId) : undefined;
+    const maskId = edit instanceof PaintImage ? this.images.add(edit.crop(rect)) : undefined;
     const imageId = this.images.add(cropped);
     if (cropped instanceof ImageBitmap) {
       void makeThumbnail(cropped).then((url) => {
@@ -490,7 +513,138 @@ export class Editor {
         this.emit();
       });
     }
-    this.commit(cropLayerCommand(layer.id, imageId, rect));
+    this.commit(cropLayerCommand(layer.id, imageId, rect, maskId));
+  }
+
+  // ---- brush, eraser and eyedropper ---------------------------------------------------
+
+  get brushSettings(): BrushSettings {
+    return this._brushSettings;
+  }
+
+  get eraserSettings(): BrushSettings {
+    return this._eraserSettings;
+  }
+
+  /** The brush colour as straight sRGB bytes. */
+  get brushColor(): readonly [number, number, number] {
+    return this._color;
+  }
+
+  /** The brush colour as #rrggbb. */
+  get brushColorHex(): string {
+    return `#${this._color.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  setBrushSettings(patch: Partial<BrushSettings>): void {
+    this._brushSettings = clampSettings({ ...this._brushSettings, ...patch });
+    this.emit();
+  }
+
+  setEraserSettings(patch: Partial<BrushSettings>): void {
+    this._eraserSettings = clampSettings({ ...this._eraserSettings, ...patch });
+    this.emit();
+  }
+
+  /** Sets the brush colour from #rrggbb. */
+  setBrushColor(hex: string): void {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+    if (!m) return;
+    this._color = [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)];
+    this.emit();
+  }
+
+  /** `[` and `]`: steps the active tool's size down or up. */
+  stepBrushSize(direction: -1 | 1): void {
+    const eraser = this._tool === "eraser";
+    const size = (eraser ? this._eraserSettings : this._brushSettings).size;
+    const step = size < 10 ? 1 : size < 50 ? 5 : Math.round(size * 0.15);
+    const next = { size: size + direction * step };
+    if (eraser) this.setEraserSettings(next);
+    else this.setBrushSettings(next);
+  }
+
+  /** Sets the brush colour from the canvas at a document point. */
+  pickColor(x: number, y: number): void {
+    let px: [number, number, number, number] | null = null;
+    try {
+      px = this.compositor.samplePixel(this.doc, x, y);
+    } catch (err) {
+      this.setMessage(`Couldn't pick a colour: ${(err as Error).message}`);
+      return;
+    }
+    // samplePixel composited without view aids; draw the view again.
+    this.composited = null;
+    if (!px || px[3] === 0) {
+      this._message = "Nothing to pick there";
+    } else {
+      this._color = [px[0], px[1], px[2]];
+      this._message = `Colour ${this.brushColorHex}`;
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Starts a stroke at a document point. The brush paints the selected layer, or a new
+   * Paint layer with none selected; the eraser uses the selected layer or the topmost one
+   * under the point.
+   */
+  beginStroke(kind: StrokeKind, at: { x: number; y: number }): boolean {
+    if (isEmpty(this.doc)) {
+      this.setMessage("Open an image first");
+      return false;
+    }
+    this._selectedFile = null;
+    let layer = this._selected ? findLayer(this.doc, this._selected) : undefined;
+    if (!layer && kind !== "paint") {
+      const id = hitTestLayers(this.doc, at.x, at.y);
+      layer = id ? findLayer(this.doc, id) : undefined;
+      if (!layer) {
+        this.setMessage("Click a layer to erase it");
+        return false;
+      }
+      this.select(layer.id);
+    }
+    if (layer && !layer.visible) {
+      this.setMessage("The selected layer is hidden");
+      return false;
+    }
+    const settings = kind === "paint" ? this._brushSettings : this._eraserSettings;
+    let painted;
+    try {
+      painted = this.painter.begin(kind, layer ?? null, settings, this._color);
+    } catch (err) {
+      this.setMessage(`Can't paint: ${(err as Error).message}`);
+      return false;
+    }
+    if (!painted) return false;
+    this._message = "";
+    this._selected = painted.id;
+    this.history.breakCoalescing();
+    this.emit();
+    return true;
+  }
+
+  strokeDabs(points: readonly { x: number; y: number }[]): void {
+    this.painter.dabs(points);
+  }
+
+  endStroke(): void {
+    this.painter.end();
+    if (this._selected && !findLayer(this.doc, this._selected)) this._selected = null;
+    this.emit();
+  }
+
+  cancelStroke(): void {
+    this.painter.cancel();
+    if (this._selected && !findLayer(this.doc, this._selected)) this._selected = null;
+    this.emit();
+  }
+
+  /** The brush changed pixels outside the document: draw again. */
+  pixelsChanged(): void {
+    this.composited = null;
+    this.requestRender();
   }
 
   // ---- view --------------------------------------------------------------------------
@@ -581,4 +735,13 @@ export class Editor {
       this.imageThumbs.delete(id);
     }
   }
+}
+
+function clampSettings(s: BrushSettings): BrushSettings {
+  const clamp = (v: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo);
+  return {
+    size: Math.round(clamp(s.size, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE)),
+    hardness: clamp(s.hardness, 0, 1),
+    opacity: clamp(s.opacity, 0.01, 1),
+  };
 }

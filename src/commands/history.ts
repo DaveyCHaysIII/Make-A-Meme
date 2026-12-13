@@ -18,7 +18,12 @@ export type HistoryListener = (doc: Doc) => void;
 export type ReleaseListener = (ids: readonly ImageId[]) => void;
 
 export function referencedImages(doc: Doc): Set<ImageId> {
-  return new Set(doc.layers.map((l) => l.imageId));
+  const ids = new Set<ImageId>();
+  for (const l of doc.layers) {
+    ids.add(l.imageId);
+    if (l.maskId) ids.add(l.maskId);
+  }
+  return ids;
 }
 
 export class History {
