@@ -92,7 +92,8 @@ The first README screenshot was of the development build, with a sunset the agen
 code because it couldn't download a photo. It showed features the 0.2.0 release doesn't have,
 in a picture that wasn't real. The owner rejected it. Images in the README, docs and PRs are
 now real screenshots of the build they describe, even of an empty window (a `CLAUDE.md`
-rule).
+rule), and [ADR 7](adr/0007-human-made-images.md) records the owner's stance: art stays
+human-made, so neither the project nor the app generates images.
 
 ### 2026-12-13: No pushes to a PR the owner was told is ready
 The owner merged the M3b/M4 code tour (#37) a moment before the agent pushed an update to
