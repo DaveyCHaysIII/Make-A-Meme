@@ -116,3 +116,30 @@ describe("PaintImage", () => {
     expect(unionRect({ x: 0, y: 0, width: 1, height: 1 }, { x: 3, y: 3, width: 1, height: 2 })).toEqual({ x: 0, y: 0, width: 4, height: 5 });
   });
 });
+
+describe("PaintImage tiles", () => {
+  it("tracks which tiles are only on the GPU, and refuses to read them", () => {
+    const img = PaintImage.onGpu(300, 20, 1);
+    expect(img.hasStale).toBe(true);
+    expect(img.staleTiles()).toEqual([
+      { x: 0, y: 0, width: 256, height: 20 },
+      { x: 256, y: 0, width: 44, height: 20 },
+    ]);
+    expect(() => img.readRect({ x: 0, y: 0, width: 1, height: 1 })).toThrow();
+    expect(img.valueAt(10, 10)).toBeUndefined();
+    img.fillTile({ x: 256, y: 0, width: 44, height: 20 }, new Uint8Array(44 * 20).fill(7));
+    expect(img.staleTiles({ x: 260, y: 0, width: 10, height: 10 })).toEqual([]);
+    expect(img.valueAt(299, 19)).toBe(7);
+    expect([...img.readRect({ x: 290, y: 0, width: 2, height: 1 })]).toEqual([7, 7]);
+    img.fillTile({ x: 0, y: 0, width: 256, height: 20 }, new Uint8Array(256 * 20));
+    expect(img.hasStale).toBe(false);
+  });
+
+  it("a uniform new image can be cleared on the GPU until something changes it", () => {
+    expect(PaintImage.transparent(4, 4).fill).toBe(0);
+    const mask = PaintImage.neutralMask(4, 4);
+    expect(mask.fill).toBe(MASK_NEUTRAL);
+    mask.markStale({ x: 0, y: 0, width: 1, height: 1 });
+    expect(mask.fill).toBeUndefined();
+  });
+});

@@ -10,7 +10,17 @@ export interface Command {
   revert(doc: Doc): Doc;
   /** Pixel data this command brings into the document (e.g. an imported image). */
   readonly introduces?: readonly ImageId[];
+  /**
+   * Images nothing can use any more once this command, applied, falls off the bottom of
+   * the undo stack (e.g. a removed file's pixels, which only undoing it could bring back).
+   */
+  readonly releasesOnDrop?: readonly ImageId[];
+  /** Bytes of memory the command holds for undo (e.g. pixels under a brush stroke). */
+  readonly cost?: number;
 }
+
+/** Undo steps are dropped, oldest first, once the steps together hold more than this. */
+export const UNDO_BYTE_BUDGET = 512 * 1024 * 1024;
 
 export type HistoryListener = (doc: Doc) => void;
 
@@ -38,6 +48,7 @@ export class History {
     initial: Doc,
     private readonly limit = 200,
     private readonly onRelease: ReleaseListener = () => {},
+    private readonly byteBudget = UNDO_BYTE_BUDGET,
   ) {
     this.current = initial;
   }
@@ -84,18 +95,17 @@ export class History {
       this.undoStack[top] = {
         label: prev.label,
         introduces: [...(prev.introduces ?? []), ...(cmd.introduces ?? [])],
+        releasesOnDrop: [...(prev.releasesOnDrop ?? []), ...(cmd.releasesOnDrop ?? [])],
+        cost: (prev.cost ?? 0) + (cmd.cost ?? 0),
         apply: (d) => cmd.apply(prev.apply(d)),
         revert: (d) => prev.revert(cmd.revert(d)),
       };
     } else {
       this.undoStack.push(cmd);
       this.undoKeys.push(coalesceKey);
-      if (this.undoStack.length > this.limit) {
-        this.undoStack.shift();
-        this.undoKeys.shift();
-      }
     }
     this.discardRedo();
+    this.trim();
     this.emit();
   }
 
@@ -118,6 +128,24 @@ export class History {
     this.undoKeys.push(undefined);
     this.emit();
     return true;
+  }
+
+  /** Bytes held by every undo and redo step. */
+  get cost(): number {
+    return [...this.undoStack, ...this.redoStack].reduce((n, c) => n + (c.cost ?? 0), 0);
+  }
+
+  /** Drops the oldest undo steps past the step limit or the memory budget (keeping one). */
+  private trim(): void {
+    while (this.undoStack.length > this.limit || (this.undoStack.length > 1 && this.cost > this.byteBudget)) {
+      const dropped = this.undoStack.shift()!;
+      this.undoKeys.shift();
+      const ids = dropped.releasesOnDrop ?? [];
+      if (!ids.length) continue;
+      const keep = referencedImages(this.current);
+      const reachable = this.allIntroduced();
+      this.release(ids.filter((id) => !keep.has(id) && !reachable.has(id)));
+    }
   }
 
   /** Replaces the document and clears history (e.g. New / Open). */

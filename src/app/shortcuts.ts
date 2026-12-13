@@ -98,6 +98,8 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
       editor.nudgeSelected(dx, dy);
     } else if (!e.shiftKey && key.length === 1) {
+      // Switching tools in the middle of a drag would hand its release to the new tool.
+      if (isDragging()) return;
       const tool = TOOLS.find((t) => t.key.toLowerCase() === key);
       if (tool) {
         handled();

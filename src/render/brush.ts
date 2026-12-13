@@ -203,6 +203,13 @@ export class BrushRenderer {
     return dirty;
   }
 
+  /** Reads `rect` of the image as it was before the stroke in progress (or the last one). */
+  readBase(rect: Rect): Uint8Array | undefined {
+    const b = this.base;
+    if (!b) return undefined;
+    return readTargetRect(this.gl, b.target, rect, b.channels);
+  }
+
   /** Ends the stroke and returns the area it changed, or null if it changed nothing. */
   end(): Rect | null {
     const rect = this.stroke?.rect ?? null;

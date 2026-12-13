@@ -285,3 +285,76 @@ test("golden: recorded eraser strokes on a cut-out layer", async ({ page }) => {
   await api.replayStroke({ tool: "eraser", points: [{ x: 60, y: 10 }, { x: 60, y: 70 }], alt: true, settings: { size: 8 } });
   expect(await toPng(page, await api.readPixels())).toMatchSnapshot("eraser-strokes.png");
 });
+
+test("the Move tool clicks through erased pixels to the layer below", async ({ page }) => {
+  const api = hooks(page);
+  await api.newDocument(100, 100);
+  await api.addRawLayer(solid(100, 100, [0, 0, 0, 255]), { name: "bottom", transform: at(50, 50) });
+  await api.addRawLayer(solid(100, 100, [255, 255, 255, 255]), { name: "top", transform: at(50, 50) });
+  await api.selectLayer("top");
+  await api.replayStroke({ tool: "eraser", points: [{ x: 50, y: 50 }], settings: { size: 30, hardness: 1, opacity: 1 } });
+  await api.render();
+  await page.keyboard.press("v");
+  const box = (await page.getByTestId("canvas").boundingBox())!;
+  const v = await api.view();
+  const click = (x: number, y: number) => page.mouse.click(box.x + v.offsetX + x * v.zoom, box.y + v.offsetY + y * v.zoom);
+  await click(50, 50);
+  expect(await api.selectedName()).toBe("bottom");
+  await click(10, 10);
+  expect(await api.selectedName()).toBe("top");
+});
+
+test("undo still restores a stroke after its pixels came back from the GPU", async ({ page }) => {
+  const api = hooks(page);
+  await api.newDocument(600, 300); // more than one 256 px tile
+  await api.addRawLayer(gradient(600, 300), { name: "g", transform: at(300, 150) });
+  await api.selectLayer("g");
+  const before = await api.readPixels();
+  await api.replayStroke({ tool: "brush", points: wave(10, 590, 150, 100), settings: { size: 20 }, color: "#123456" });
+  const painted = await api.readPixels();
+  // A second stroke on top, then let the idle read-back run.
+  await api.replayStroke({ tool: "brush", points: wave(10, 590, 100, 50), settings: { size: 12 }, color: "#abcdef" });
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+z");
+  expect((await api.readPixels()).data).toEqual(painted.data);
+  await page.keyboard.press("Control+z");
+  expect((await api.readPixels()).data).toEqual(before.data);
+});
+
+test("a graphics reset in the middle of a stroke drops the stroke without errors; painted pixels survive", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const api = hooks(page);
+  await api.newDocument(100, 100);
+  await api.addRawLayer(solid(100, 100, [0, 0, 0, 255]), { name: "bg", transform: at(50, 50) });
+  await api.selectLayer("bg");
+  // An earlier stroke, already read back to the CPU copy, must survive the reset.
+  await api.replayStroke({ tool: "brush", points: [{ x: 20, y: 20 }], settings: { size: 10, hardness: 1 }, color: "#ffffff" });
+  await api.paintPixels("bg");
+  await api.render();
+  const depth = await api.undoDepth();
+  await page.keyboard.press("b");
+  const box = (await page.getByTestId("canvas").boundingBox())!;
+  const v = await api.view();
+  const at2 = (x: number, y: number) => [box.x + v.offsetX + x * v.zoom, box.y + v.offsetY + y * v.zoom] as const;
+  await page.mouse.move(...at2(50, 80));
+  await page.mouse.down();
+  await page.mouse.move(...at2(70, 80));
+  const restored = page.evaluate(() => {
+    const gl = document.querySelector("canvas")!.getContext("webgl2")!;
+    const ext = gl.getExtension("WEBGL_lose_context")!;
+    ext.loseContext();
+    return new Promise<void>((r) => {
+      gl.canvas.addEventListener("webglcontextrestored", () => r(), { once: true });
+      setTimeout(() => ext.restoreContext(), 50);
+    });
+  });
+  await page.mouse.move(...at2(90, 80));
+  await page.mouse.up();
+  await restored;
+  expect(errors).toEqual([]);
+  expect(await api.undoDepth()).toBe(depth);
+  const px = await api.readPixels();
+  expect(px.data.slice((20 * 100 + 20) * 4, (20 * 100 + 20) * 4 + 4)).toEqual([255, 255, 255, 255]);
+  expect(px.data.slice((80 * 100 + 70) * 4, (80 * 100 + 70) * 4 + 4)).toEqual([0, 0, 0, 255]);
+});

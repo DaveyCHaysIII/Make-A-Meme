@@ -2,40 +2,43 @@
  * Commands for brush and eraser strokes.
  *
  * Pixels live outside the document, in PaintImages (src/render/paint-image.ts). A stroke
- * that paints an image in place is undone by writing back the rectangle it touched, so
- * undo keeps only that rectangle, before and after. Writing pixels is a side effect done
- * through `PixelWriter`; history is linear, so whenever a document state is current, every
- * patch after it has been reverted and every patch before it applied.
+ * that paints an image in place is undone by swapping back the rectangle it touched, so
+ * undo keeps only that rectangle. Writing pixels is a side effect done through `PixelSwap`;
+ * history is linear, so whenever a document state is current, every patch after it has been
+ * reverted and every patch before it applied.
  */
 import type { Rect } from "../model/cutout";
 import { findLayer, insertLayer, layerIndex, removeLayer, type Doc, type ImageId, type Layer, type LayerId } from "../model/document";
 import type { Command } from "./history";
 
-export type PixelWriter = (imageId: ImageId, rect: Rect, pixels: Uint8Array) => void;
-
-export interface PixelPatch {
-  readonly imageId: ImageId;
-  readonly rect: Rect;
-  readonly before: Uint8Array;
-  readonly after: Uint8Array;
-}
+/** Writes `pixels` into `rect` of an image and returns the pixels that were there. */
+export type PixelSwap = (imageId: ImageId, rect: Rect, pixels: Uint8Array) => Uint8Array;
 
 /**
- * Records pixels that were already changed (by a stroke on screen). The first apply only
- * records; redo writes `after`, undo writes `before`. The document itself doesn't change,
- * so it is copied to tell the renderer to draw again.
+ * Records a stroke that already changed pixels on screen, given the pixels from before it.
+ * The first apply only records. After that, undo and redo each swap the stored rectangle
+ * with what the image holds, so only one copy of the rectangle is kept at a time. The
+ * document itself doesn't change, so it is copied to tell the renderer to draw again.
  */
-export function pixelPatchCommand(patch: PixelPatch, write: PixelWriter, label = "Paint"): Command {
+export function pixelPatchCommand(
+  imageId: ImageId,
+  rect: Rect,
+  before: Uint8Array,
+  swap: PixelSwap,
+  label = "Paint",
+): Command {
+  let saved = before;
   let applied = true;
   return {
     label,
+    cost: before.byteLength,
     apply: (doc) => {
-      if (!applied) write(patch.imageId, patch.rect, patch.after);
+      if (!applied) saved = swap(imageId, rect, saved);
       applied = true;
       return { ...doc };
     },
     revert: (doc) => {
-      write(patch.imageId, patch.rect, patch.before);
+      if (applied) saved = swap(imageId, rect, saved);
       applied = false;
       return { ...doc };
     },

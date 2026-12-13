@@ -278,8 +278,8 @@ export class Compositor {
   }
 
   /**
-   * The render target holding a PaintImage on the GPU, made from its CPU copy on first use.
-   * The brush draws into it directly.
+   * The render target holding a PaintImage on the GPU, made from its CPU copy on first use
+   * (or again after the graphics context was lost). The brush draws into it directly.
    */
   paintTarget(id: ImageId): RenderTarget | undefined {
     const image = this.lookup(id);
@@ -290,12 +290,100 @@ export class Compositor {
     this.paintTargets.delete(id);
     const { gl } = this;
     const target = createRenderTarget(gl, image.width, image.height, image.channels === 4 ? gl.RGBA8 : gl.R8);
-    gl.bindTexture(gl.TEXTURE_2D, target.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    const format = image.channels === 4 ? gl.RGBA : gl.RED;
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, format, gl.UNSIGNED_BYTE, image.data);
+    if (image.fill !== undefined) {
+      const v = image.fill / 255;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+      gl.clearColor(v, v, v, v);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, target.texture);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      const format = image.channels === 4 ? gl.RGBA : gl.RED;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, format, gl.UNSIGNED_BYTE, image.data);
+    }
+    // Pixels that were only on a lost GPU copy are gone; the CPU copy is all there is.
+    image.clearStale();
     this.paintTargets.set(id, { image, target });
     return target;
+  }
+
+  /**
+   * Makes `dstId` (a PaintImage the size of the source, made with PaintImage.onGpu, or a
+   * plain one for raw sources) a copy of image `srcId`, on the GPU where possible so
+   * nothing has to wait for pixels to come back. Bitmaps stay premultiplied.
+   */
+  copyImage(srcId: ImageId, dstId: ImageId): void {
+    const source = this.lookup(srcId);
+    const dst = this.lookup(dstId);
+    if (!source || !(dst instanceof PaintImage)) throw new Error("copyImage: missing image");
+    if (!(source instanceof ImageBitmap) && !(source instanceof PaintImage)) {
+      // Raw RGBA (tests, and no GPU round trip needed): premultiply on the CPU.
+      dst.clearStale();
+      dst.writeRect({ x: 0, y: 0, width: dst.width, height: dst.height }, Uint8Array.from(premultiply(source).data));
+      return;
+    }
+    const { gl } = this;
+    const srcFb = source instanceof PaintImage ? this.paintTarget(srcId)?.framebuffer : undefined;
+    const tempFb = srcFb ? null : gl.createFramebuffer();
+    const target = createRenderTarget(gl, dst.width, dst.height, dst.channels === 4 ? gl.RGBA8 : gl.R8);
+    try {
+      if (tempFb) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, tempFb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textureForSource(srcId, source as ImageBitmap), 0);
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, srcFb ?? tempFb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.framebuffer);
+      gl.blitFramebuffer(0, 0, dst.width, dst.height, 0, 0, dst.width, dst.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    } finally {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (tempFb) gl.deleteFramebuffer(tempFb);
+    }
+    dst.markStale({ x: 0, y: 0, width: dst.width, height: dst.height });
+    const old = this.paintTargets.get(dstId);
+    if (old) deleteRenderTarget(gl, old.target);
+    this.paintTargets.set(dstId, { image: dst, target });
+  }
+
+  /**
+   * Reads back the stale tiles of a PaintImage under `rect` (all of it without one), so
+   * its CPU copy can be read there. With `fromStrokeBase`, reads the pixels from before the
+   * brush stroke in progress instead (for that stroke's undo).
+   */
+  syncTiles(id: ImageId, rect?: Rect, fromStrokeBase = false): void {
+    const image = this.lookup(id);
+    if (!(image instanceof PaintImage) || !image.hasStale) return;
+    const cached = this.paintTargets.get(id);
+    if (!cached || cached.image !== image) {
+      image.clearStale();
+      return;
+    }
+    for (const tile of image.staleTiles(rect)) {
+      const px = fromStrokeBase ? this.brush.readBase(tile) : readTargetRect(this.gl, cached.target, tile, image.channels);
+      if (!px) throw new Error("No brush stroke to read from");
+      image.fillTile(tile, px);
+    }
+  }
+
+  /**
+   * Reads back up to `maxTiles` stale tiles of any PaintImage. Returns true if more are
+   * left. Called while idle (never during a stroke), a few tiles per frame.
+   */
+  syncSome(maxTiles: number): boolean {
+    if (this.brush.active) return true;
+    let left = maxTiles;
+    for (const [id, { image, target }] of this.paintTargets) {
+      if (this.lookup(id) !== image) continue;
+      for (const tile of image.staleTiles(undefined, left)) {
+        image.fillTile(tile, readTargetRect(this.gl, target, tile, image.channels));
+        left--;
+      }
+      if (left <= 0) break;
+    }
+    for (const { image } of this.paintTargets.values()) if (image.hasStale) return true;
+    return false;
   }
 
   /** Copies `rect` of a PaintImage's CPU pixels to its GPU copy (after undo or redo). */
@@ -308,46 +396,6 @@ export class Compositor {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     const format = image.channels === 4 ? gl.RGBA : gl.RED;
     gl.texSubImage2D(gl.TEXTURE_2D, 0, rect.x, rect.y, rect.width, rect.height, format, gl.UNSIGNED_BYTE, image.readRect(rect));
-  }
-
-  /** Reads `rect` of a PaintImage's GPU copy. */
-  readPaintRect(id: ImageId, rect: Rect): Uint8Array | undefined {
-    const image = this.lookup(id);
-    const target = this.paintTarget(id);
-    if (!(image instanceof PaintImage) || !target) return undefined;
-    return readTargetRect(this.gl, target, rect, image.channels);
-  }
-
-  /**
-   * A paintable copy of any layer image, as premultiplied RGBA. Bitmaps are read back
-   * from their texture, so no colour is lost to un-premultiplying.
-   */
-  paintableCopy(id: ImageId): PaintImage | undefined {
-    const source = this.lookup(id);
-    if (!source) return undefined;
-    if (source instanceof PaintImage) {
-      if (source.channels !== 4) return undefined;
-      // The GPU copy may be ahead of the CPU copy during a stroke; normally they match.
-      return source.clone();
-    }
-    if (!(source instanceof ImageBitmap)) {
-      const p = premultiply(source);
-      return new PaintImage(p.width, p.height, 4, Uint8Array.from(p.data));
-    }
-    const tex = this.textureForSource(id, source);
-    const { gl } = this;
-    const fb = gl.createFramebuffer();
-    if (!fb) throw new Error("createFramebuffer failed");
-    try {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      const data = new Uint8Array(source.width * source.height * 4);
-      gl.readPixels(0, 0, source.width, source.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      return new PaintImage(source.width, source.height, 4, data);
-    } finally {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.deleteFramebuffer(fb);
-    }
   }
 
   private drawLayer(layer: Layer, tex: WebGLTexture, from: RenderTarget, to: RenderTarget, ghost: number): void {

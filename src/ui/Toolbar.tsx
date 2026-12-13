@@ -114,8 +114,13 @@ function BrushOptions({ editor, eraser }: { editor: Editor; eraser: boolean }) {
   const percent = (v: number) => `${Math.round(v * 100)}%`;
   return (
     <>
+      {eraser && (
+        <span class="muted" title="Hold Alt and drag to bring erased pixels back">
+          Alt: restore
+        </span>
+      )}
       {!eraser && <ColorField editor={editor} />}
-      <label class="opt-field" title="Diameter in canvas pixels ( [ and ] )">
+      <label class="opt-field brush-field" title="Diameter in canvas pixels ( [ and ] )">
         <span>Size</span>
         <input
           type="range"
@@ -128,8 +133,8 @@ function BrushOptions({ editor, eraser }: { editor: Editor; eraser: boolean }) {
         />
         <output data-testid="brush-size-value">{settings.size}px</output>
       </label>
-      <label class="opt-field" title="Hard or soft edge">
-        <span>Hardness</span>
+      <label class="opt-field brush-field" title="Hardness: a hard or soft edge">
+        <span>Hard</span>
         <input
           type="range"
           min="0"
@@ -141,7 +146,7 @@ function BrushOptions({ editor, eraser }: { editor: Editor; eraser: boolean }) {
         />
         <output data-testid="brush-hardness-value">{percent(settings.hardness)}</output>
       </label>
-      <label class="opt-field" title={eraser ? "How much one stroke erases" : "How strongly one stroke covers"}>
+      <label class="opt-field brush-field" title={eraser ? "How much one stroke erases" : "How strongly one stroke covers"}>
         <span>{eraser ? "Strength" : "Opacity"}</span>
         <input
           type="range"
@@ -154,7 +159,6 @@ function BrushOptions({ editor, eraser }: { editor: Editor; eraser: boolean }) {
         />
         <output data-testid="brush-opacity-value">{percent(settings.opacity)}</output>
       </label>
-      {eraser && <span class="muted">Alt-drag restores</span>}
     </>
   );
 }

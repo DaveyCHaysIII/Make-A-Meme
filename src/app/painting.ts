@@ -54,6 +54,8 @@ interface Stroke {
   prep: Command | null;
   /** True when the stroke paints pixels made for it, which need no undo patch. */
   fresh: boolean;
+  /** True when the stroke adds a new Paint layer. */
+  newLayer: boolean;
   toLocal: ReturnType<typeof invert>;
   label: string;
 }
@@ -107,9 +109,8 @@ export class Painter {
       if (this.ownsPaintImage(layer, layer.imageId, 4)) {
         imageId = layer.imageId;
       } else {
-        const copy = host.compositor.paintableCopy(layer.imageId);
-        if (!copy) return null;
-        imageId = host.images.add(copy);
+        // Copied on the GPU; the CPU copy follows tile by tile when needed.
+        imageId = this.freshImage(PaintImage.onGpu(layer.width, layer.height, 4), layer.imageId);
         prep = setLayerImagesCommand(layer.id, { imageId }, LABELS.paint);
         fresh = true;
       }
@@ -120,8 +121,10 @@ export class Painter {
         imageId = current;
       } else {
         const shared = current ? host.images.get(current) : undefined;
-        const mask = shared instanceof PaintImage ? shared.clone() : PaintImage.neutralMask(layer.width, layer.height);
-        imageId = host.images.add(mask);
+        imageId =
+          current && shared instanceof PaintImage
+            ? this.freshImage(PaintImage.onGpu(layer.width, layer.height, 1), current)
+            : host.images.add(PaintImage.neutralMask(layer.width, layer.height));
         prep = setLayerImagesCommand(layer.id, { maskId: imageId }, LABELS[kind]);
         fresh = true;
       }
@@ -130,7 +133,13 @@ export class Painter {
     if (prep && !previewDoc) previewDoc = replaceLayer(doc, target);
 
     const image = host.images.get(imageId) as PaintImage;
-    const renderTarget = host.compositor.paintTarget(imageId);
+    let renderTarget;
+    try {
+      renderTarget = host.compositor.paintTarget(imageId);
+    } catch (err) {
+      if (fresh) this.release(imageId);
+      throw err;
+    }
     if (!renderTarget) {
       if (fresh) this.release(imageId);
       return null;
@@ -144,7 +153,7 @@ export class Painter {
       toDoc: [m[0], m[1], m[3], m[4]],
     };
     host.compositor.brush.begin(renderTarget, image.channels, style);
-    this.stroke = { layer: target, imageId, image, prep, fresh, toLocal: invert(m), label: LABELS[kind] };
+    this.stroke = { layer: target, imageId, image, prep, fresh, newLayer: !layer, toLocal: invert(m), label: LABELS[kind] };
     if (previewDoc) host.preview(previewDoc);
     return target;
   }
@@ -173,15 +182,16 @@ export class Painter {
       if (s.fresh) this.release(s.imageId);
       return;
     }
-    const after = host.compositor.readPaintRect(s.imageId, rect);
-    if (!after) return host.cancelPreview();
     const commands: Command[] = [];
     if (s.prep) commands.push(s.prep);
     if (!s.fresh) {
+      // The pixels from before the stroke, for undo: only the rectangle it touched.
+      host.compositor.syncTiles(s.imageId, rect, true);
       const before = s.image.readRect(rect);
-      commands.push(pixelPatchCommand({ imageId: s.imageId, rect, before, after }, (id, r, px) => this.write(id, r, px), s.label));
+      commands.push(pixelPatchCommand(s.imageId, rect, before, (id, r, px) => this.swap(id, r, px), s.label));
     }
-    s.image.writeRect(rect, after);
+    // The stroke is on the GPU; the CPU copy catches up later.
+    s.image.markStale(rect);
     host.commit(commands.length === 1 ? commands[0]! : compositeCommand(s.label, commands));
   }
 
@@ -201,16 +211,62 @@ export class Painter {
     return this.stroke?.layer ?? null;
   }
 
-  /** Writes pixels for undo and redo, to the CPU copy and the GPU copy. */
-  write(imageId: ImageId, rect: Rect, pixels: Uint8Array): void {
+  /**
+   * Undo and redo: writes pixels to the CPU and GPU copies and returns what was there.
+   */
+  swap(imageId: ImageId, rect: Rect, pixels: Uint8Array): Uint8Array {
     const image = this.host.images.get(imageId);
-    if (!(image instanceof PaintImage)) return;
-    image.writeRect(rect, pixels);
+    if (!(image instanceof PaintImage)) return pixels;
+    let gpu = true;
     try {
-      this.host.compositor.uploadRect(imageId, rect);
+      this.host.compositor.syncTiles(imageId, rect);
     } catch {
-      // No graphics right now: the GPU copy is rebuilt from the CPU copy when they return.
+      // No graphics right now: the CPU copy is all there is, and rebuilds the GPU copy.
+      image.clearStale();
+      gpu = false;
     }
+    const old = image.readRect(rect);
+    image.writeRect(rect, pixels);
+    if (gpu) this.host.compositor.uploadRect(imageId, rect);
+    return old;
+  }
+
+  /**
+   * The graphics context was lost mid-stroke: forget the stroke without touching the GPU.
+   * What was painted so far is gone with the context.
+   */
+  abandon(): void {
+    const s = this.stroke;
+    if (!s) return;
+    this.stroke = null;
+    this.host.cancelPreview();
+    if (s.fresh) this.host.images.release(s.imageId);
+  }
+
+  /**
+   * The document changed during a stroke (e.g. an import finished): the preview that shows
+   * the stroke's new layer or copy, on top of the new document. Null if the stroke's layer
+   * is gone, so the stroke must stop.
+   */
+  previewFor(doc: Doc): Doc | null {
+    const s = this.stroke;
+    if (!s) return null;
+    const layer = findLayer(doc, s.layer.id);
+    if (s.newLayer) return layer ? doc : insertLayer(doc, s.layer);
+    if (!layer) return null;
+    return s.prep ? replaceLayer(doc, { ...layer, imageId: s.layer.imageId, maskId: s.layer.maskId }) : doc;
+  }
+
+  /** Adds an image made for a stroke as a copy of `srcId`, on the GPU. */
+  private freshImage(image: PaintImage, srcId: ImageId): ImageId {
+    const id = this.host.images.add(image);
+    try {
+      this.host.compositor.copyImage(srcId, id);
+    } catch (err) {
+      this.release(id);
+      throw err;
+    }
+    return id;
   }
 
   /**

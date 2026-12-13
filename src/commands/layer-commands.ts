@@ -119,6 +119,8 @@ export function compositeCommand(label: string, commands: readonly Command[]): C
   return {
     label,
     introduces: commands.flatMap((c) => c.introduces ?? []),
+    releasesOnDrop: commands.flatMap((c) => c.releasesOnDrop ?? []),
+    cost: commands.reduce((n, c) => n + (c.cost ?? 0), 0),
     apply: (doc) => commands.reduce((d, c) => c.apply(d), doc),
     revert: (doc) => commands.reduceRight((d, c) => c.revert(d), doc),
   };

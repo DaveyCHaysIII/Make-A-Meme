@@ -168,6 +168,7 @@ export function installTestHooks(editor: Editor): void {
       const id = l && (mask ? l.maskId : l.imageId);
       const img = id ? editor.images.get(id) : undefined;
       if (!(img instanceof PaintImage)) return null;
+      editor.compositor.syncTiles(id!);
       return { width: img.width, height: img.height, channels: img.channels, data: Array.from(img.data) };
     },
     brushColor() {

@@ -34,6 +34,7 @@ import { hitTestLayers } from "../tools/transform-math";
 import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, Painter, type BrushSettings, type StrokeKind } from "./painting";
 import { flip, translate } from "../tools/transform-math";
 import { cropLayerCommand } from "../commands/cutout-commands";
+import { removeFileCommand } from "../commands/file-commands";
 import { keptBounds, MAX_FEATHER } from "../model/cutout";
 import { FileLibrary, makeThumbnail, type FileEntry } from "./files";
 import { cropSource, ImageStore, MAX_IMPORT_SIDE, newId } from "./images";
@@ -63,6 +64,8 @@ export const TOOLS: readonly ToolInfo[] = [
 export type Listener = () => void;
 
 const NUDGE_MERGE_MS = 1000;
+/** Painted tiles (256 × 256) read back from the GPU per idle frame. */
+const SYNC_TILES_PER_FRAME = 4;
 
 /** How strongly the hidden part of a cut-out shows while the Scissors tool edits it. */
 export const SCISSORS_GHOST_ALPHA = 0.3;
@@ -92,6 +95,7 @@ export class Editor {
   private lastDocSize = "0x0";
   private frame = 0;
   private picking = false;
+  private syncing = false;
   private _message = "";
   private renderError = "";
   private readonly listeners = new Set<Listener>();
@@ -116,6 +120,7 @@ export class Editor {
     // Rebuild everything from the image store when it comes back.
     this.canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
+      this.painter.abandon();
       this.gpu = null;
       this.composited = null;
       this.renderError = "Graphics reset, restoring…";
@@ -128,7 +133,13 @@ export class Editor {
     });
 
     this.history.subscribe(() => {
-      if (this._selected && !findLayer(this.doc, this._selected)) this._selected = null;
+      // A change that lands during a stroke (an import finishing): keep showing the stroke.
+      if (this.painter.active) {
+        const preview = this.painter.previewFor(this.doc);
+        if (preview) this._preview = preview === this.doc ? null : preview;
+        else this.cancelStroke();
+      }
+      if (this._selected && !findLayer(this.displayDoc, this._selected)) this._selected = null;
       this.requestRender();
     });
     new ResizeObserver(() => this.requestRender()).observe(this.canvas);
@@ -325,28 +336,35 @@ export class Editor {
   }
 
   /**
-   * Removes a file from the Files panel. Layers already placed from it keep their image;
-   * its pixels are freed once nothing, including undo and redo, uses them.
+   * Removes a file from the Files panel together with every layer placed from it, as one
+   * undo step: Ctrl+Z brings both back. Its pixels are freed once undo can't reach it.
    */
   removeFile(fileId: string | null = this._selectedFile): void {
     if (!fileId) return;
     const list = this.files.list;
     const i = list.findIndex((f) => f.id === fileId);
-    const file = this.files.remove(fileId);
+    const file = list[i];
     if (!file) return;
-    if (this.history.references(file.imageId)) {
-      // Layers placed from it still show its thumbnail; keep it until their image is freed.
-      if (file.thumbUrl && !this.imageThumbs.has(file.imageId)) this.imageThumbs.set(file.imageId, file.thumbUrl);
-      else if (file.thumbUrl) URL.revokeObjectURL(file.thumbUrl);
-    } else {
-      if (file.thumbUrl) URL.revokeObjectURL(file.thumbUrl);
-      this.releaseImages([file.imageId]);
-    }
+    const layersBefore = this.doc.layers.length;
+    this.commit(
+      removeFileCommand(file, i, {
+        remove: (f) => {
+          this.files.remove(f.id);
+          // Keep the thumbnail while undo can bring the file back; freed with its pixels.
+          if (f.thumbUrl && !this.imageThumbs.has(f.imageId)) this.imageThumbs.set(f.imageId, f.thumbUrl);
+        },
+        insert: (f, index) => {
+          this.files.insert(f, index);
+          if (this.imageThumbs.get(f.imageId) === f.thumbUrl) this.imageThumbs.delete(f.imageId);
+        },
+      }),
+    );
     if (this._selectedFile === fileId) {
       const rest = this.files.list;
       this._selectedFile = rest[Math.min(i, rest.length - 1)]?.id ?? null;
     }
-    this._message = `Removed ${file.name} from Files`;
+    const n = layersBefore - this.doc.layers.length;
+    this._message = n ? `Removed ${file.name} and ${n === 1 ? "its layer" : `its ${n} layers`}` : `Removed ${file.name}`;
     this.emit();
   }
 
@@ -496,6 +514,9 @@ export class Editor {
       return;
     }
     this.scissors.cancel();
+    // Painted pixels and the eraser's mask edit may still be on the GPU: bring them back.
+    this.compositor.syncTiles(layer.imageId, rect);
+    if (layer.maskId) this.compositor.syncTiles(layer.maskId, rect);
     const cropped = await cropSource(source, rect);
     // The layer may have changed while the pixels were being copied.
     if (findLayer(this.doc, layer.id) !== layer) {
@@ -597,7 +618,7 @@ export class Editor {
     this._selectedFile = null;
     let layer = this._selected ? findLayer(this.doc, this._selected) : undefined;
     if (!layer && kind !== "paint") {
-      const id = hitTestLayers(this.doc, at.x, at.y);
+      const id = this.hitTest(at.x, at.y);
       layer = id ? findLayer(this.doc, id) : undefined;
       if (!layer) {
         this.setMessage("Click a layer to erase it");
@@ -626,19 +647,71 @@ export class Editor {
   }
 
   strokeDabs(points: readonly { x: number; y: number }[]): void {
+    if (!this.gpu) return;
     this.painter.dabs(points);
   }
 
   endStroke(): void {
-    this.painter.end();
+    if (this.gpu) {
+      try {
+        this.painter.end();
+      } catch (err) {
+        this.painter.abandon();
+        this.setMessage(`Can't paint: ${(err as Error).message}`);
+      }
+    } else {
+      this.painter.abandon();
+    }
     if (this._selected && !findLayer(this.doc, this._selected)) this._selected = null;
+    this.scheduleSync();
     this.emit();
   }
 
   cancelStroke(): void {
-    this.painter.cancel();
+    if (this.gpu) this.painter.cancel();
+    else this.painter.abandon();
     if (this._selected && !findLayer(this.doc, this._selected)) this._selected = null;
     this.emit();
+  }
+
+  /**
+   * Brings painted pixels back from the GPU a few tiles per frame while idle, so their CPU
+   * copy (undo, recovery after a graphics reset) catches up without a long pause.
+   */
+  private scheduleSync(): void {
+    if (this.syncing) return;
+    this.syncing = true;
+    const step = () => {
+      const gpu = this.gpu;
+      let more = false;
+      try {
+        more = !!gpu && !this.gl.isContextLost() && gpu.compositor.syncSome(SYNC_TILES_PER_FRAME);
+      } catch {
+        more = false;
+      }
+      if (more) requestAnimationFrame(step);
+      else this.syncing = false;
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** The topmost layer with a visible pixel at a document point. */
+  hitTest(x: number, y: number): LayerId | undefined {
+    return hitTestLayers(this.doc, x, y, (id, lx, ly) => this.maskEditAt(id, lx, ly));
+  }
+
+  /**
+   * The eraser's mask edit value (0..255, 128 = no change) at a point in a layer's own
+   * pixels, for hit testing. Undefined where the layer has none.
+   */
+  maskEditAt(maskId: ImageId, lx: number, ly: number): number | undefined {
+    const img = this.images.get(maskId);
+    if (!(img instanceof PaintImage)) return undefined;
+    const v = img.valueAt(lx, ly);
+    if (v !== undefined || !this.gpu) return v;
+    // That tile is only on the GPU so far: read it back now (one small tile).
+    this.gpu.compositor.syncTiles(maskId, { x: Math.floor(lx), y: Math.floor(ly), width: 1, height: 1 });
+    return img.valueAt(lx, ly);
   }
 
   /** The brush changed pixels outside the document: draw again. */

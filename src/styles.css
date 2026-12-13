@@ -320,6 +320,9 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
    the wordmark hides and the Feather slider shortens, so the Scissors options fit down to
    the 800 px minimum window width. With labels, the Scissors tool bar needs about 1250 px;
    the default window is 1280 px (src-tauri/tauri.conf.json), so labels show there. */
+.brush-field { gap: 4px; padding: 0 3px; }
+.brush-field input[type="range"] { width: 56px; }
+.brush-field output { min-width: 30px; }
 @media (max-width: 1259px) {
   .tool-label { display: none; }
   .tool { padding: 0 8px; }
@@ -327,6 +330,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 @media (max-width: 960px) {
   .brand { display: none; } /* the window title already names the app */
   .opt-field input[type="range"] { width: 64px; }
+  .brush-field input[type="range"] { width: 44px; }
   .toolbar { gap: 8px; }
 }
 .cut-badge { font-size: 12px; color: var(--muted); }
