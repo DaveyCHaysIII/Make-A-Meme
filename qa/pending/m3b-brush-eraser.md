@@ -1,4 +1,4 @@
-# QA: M3b Brush, Eraser and Eyedropper, and removing a file with its layers  (PR #<number>)
+# QA: M3b Brush, Eraser and Eyedropper, and removing a file with its layers  (PR #34)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
