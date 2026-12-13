@@ -12,8 +12,8 @@ Tested on: Windows 10 Home, dev-cd93173
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: <distro and version, X11 or Wayland, GPU>
+Tested on: EndeavourOS, ThinkPad X1 Carbon 6th gen (Intel UHD 620), X11 or Wayland not checked, dev-ff3a8ee
 
-- [ ] Run the `.AppImage` and drag a photo from the file manager over the Files panel → the panel shows a dashed blue outline, the same as on Windows; let go → the outline goes away and the photo is added
-- [ ] Drag a photo over the Files panel, then onto the canvas without letting go → the outline moves from the panel to the canvas
-- [ ] Drag a photo over the Files panel, then out of the window → the outline goes away
+- [x] Run the `.AppImage` and drag a photo from the file manager over the Files panel → the panel shows a dashed blue outline, the same as on Windows; let go → the outline goes away and the photo is added
+- [x] Drag a photo over the Files panel, then onto the canvas without letting go → the outline moves from the panel to the canvas
+- [x] Drag a photo over the Files panel, then out of the window → the outline goes away

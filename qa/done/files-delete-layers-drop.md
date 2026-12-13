@@ -17,7 +17,7 @@ Tested on: Windows 10 Home, dev-ff3a8ee
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: <distro and version, X11 or Wayland, GPU>
+Tested on: EndeavourOS, ThinkPad X1 Carbon 6th gen (Intel UHD 620), X11 or Wayland not checked, dev-ff3a8ee
 
-- [ ] Click a file in the Files panel and press **Delete** → it's removed from Files; the layers don't change
-- [ ] Drag a photo from the file manager over the Layers panel → the panel shows the dashed blue outline; let go → it's added to Files, Layers and the middle of the canvas
+- [x] Click a file in the Files panel and press **Delete** → it's removed from Files; the layers don't change
+- [x] Drag a photo from the file manager over the Layers panel → the panel shows the dashed blue outline; let go → it's added to Files, Layers and the middle of the canvas
