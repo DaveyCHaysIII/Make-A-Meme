@@ -4,6 +4,7 @@
  * Pixel data is not stored here. An ImageLayer refers to its pixels by `imageId`;
  * the pixels live in an image store owned by the app (see src/app/images.ts).
  */
+import type { Adjustments, Filters } from "./adjust";
 import type { Cutout } from "./cutout";
 import type { Transform } from "./transform";
 
@@ -38,6 +39,10 @@ export interface ImageLayer extends LayerBase {
   readonly maskId?: ImageId;
   /** The Files panel entry this layer was placed from, if any. */
   readonly fileId?: string;
+  /** Colour adjustments, applied as the layer is drawn. */
+  readonly adjust?: Adjustments;
+  /** Fun filters (deep-fry, JPEG-ify, posterize), applied as the layer is drawn. */
+  readonly filters?: Filters;
 }
 
 export type Layer = ImageLayer;

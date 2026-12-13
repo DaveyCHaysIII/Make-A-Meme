@@ -33,6 +33,7 @@ export class PaintImage {
    * mask), so the GPU copy can be cleared instead of uploaded.
    */
   private _fill: number | undefined;
+  private _revision = 0;
 
   constructor(
     readonly width: number,
@@ -75,6 +76,11 @@ export class PaintImage {
     return this._fill;
   }
 
+  /** Goes up whenever the pixels change, so caches made from them (JPEG-ify) know to redo. */
+  get revision(): number {
+    return this._revision;
+  }
+
   get hasStale(): boolean {
     return this.staleCount > 0;
   }
@@ -82,6 +88,7 @@ export class PaintImage {
   /** Marks the tiles under `rect` as changed on the GPU. */
   markStale(rect: Rect): void {
     this._fill = undefined;
+    this._revision++;
     this.forTiles(rect, (i) => {
       if (this.stale[i]) return;
       this.stale[i] = 1;
@@ -131,6 +138,7 @@ export class PaintImage {
   writeRect(rect: Rect, pixels: Uint8Array): void {
     this.assertFresh(rect);
     this._fill = undefined;
+    this._revision++;
     this.copyIn(rect, pixels);
   }
 

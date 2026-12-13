@@ -40,6 +40,7 @@ import { FileLibrary, makeThumbnail, type FileEntry } from "./files";
 import { cropSource, ImageStore, MAX_IMPORT_SIDE, newId } from "./images";
 import { importToLibrary, type ImportResult } from "./import";
 import { PaintImage } from "../render/paint-image";
+import { JpegFilter } from "./jpeg";
 
 export type ToolId = "move" | "scissors" | "brush" | "eraser" | "text" | "crop" | "eyedropper";
 
@@ -104,6 +105,20 @@ export class Editor {
   readonly scissors = new ScissorsTool(this);
   readonly brush = new BrushTool(this);
   private readonly painter = new Painter(this);
+  /** JPEG-ified layer pixels ("needs more JPEG"), made off the main thread. */
+  readonly jpeg = new JpegFilter({
+    revisionOf: (id) => {
+      const img = this.images.get(id);
+      return img ? (img instanceof PaintImage ? img.revision : 0) : undefined;
+    },
+    readPixels: (id) => this.gpu?.compositor.readImage(id),
+    busy: () => this.painter.active,
+    release: (id) => this.gpu?.compositor.releaseImage(id),
+    changed: (error) => {
+      if (error) this.setMessage(error);
+      this.pixelsChanged();
+    },
+  });
   private _brushSettings: BrushSettings = { size: 30, hardness: 0.8, opacity: 1 };
   private _eraserSettings: BrushSettings = { size: 40, hardness: 0.5, opacity: 1 };
   private _color: readonly [number, number, number] = [255, 255, 255];
@@ -779,6 +794,7 @@ export class Editor {
         this.compositedGhost = ghostKey;
         gpu.compositor.composite(doc, options);
         this.compositedGeneration = gpu.compositor.generation;
+        this.jpeg.sweep();
       }
       this.renderError = "";
       gpu.screen.draw(gpu.compositor.lastResult, this._view);
@@ -792,7 +808,11 @@ export class Editor {
 
   private createGpu(): void {
     this.gpu = {
-      compositor: new Compositor(this.gl, (id) => this.images.get(id)),
+      compositor: new Compositor(
+        this.gl,
+        (id) => this.images.get(id) ?? this.jpeg.image(id),
+        (layer) => this.jpeg.lookup(layer),
+      ),
       screen: new ScreenRenderer(this.gl, this.canvas),
     };
   }

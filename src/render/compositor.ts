@@ -6,6 +6,8 @@
 import type { Cutout } from "../model/cutout";
 import type { Doc, ImageId, Layer, LayerId } from "../model/document";
 import { invert, layerToDoc } from "../model/transform";
+import { isNeutral, POSTERIZE_MIN } from "../model/adjust";
+import { ADJUST_GLSL, contrastFactor, hueMatrix } from "./adjust";
 import { BLEND_GLSL, BLEND_INDEX } from "./blend";
 import {
   compileProgram,
@@ -32,6 +34,12 @@ export type LayerSource = ImageBitmap | RgbaImage | PaintImage;
 export type SourceLookup = (id: ImageId) => LayerSource | undefined;
 
 /**
+ * The JPEG-ified copy of a layer's pixels (an image id the SourceLookup knows), or undefined
+ * if there is none yet. Its colour replaces the layer's; the alpha stays the layer's own.
+ */
+export type JpegLookup = (layer: Layer) => ImageId | undefined;
+
+/**
  * Options for one composite. Only the on-screen view passes any: export and copy call
  * composite()/readPixels() with none, so view aids never reach the user's image.
  */
@@ -55,8 +63,22 @@ uniform vec2 u_srcSize;
 uniform vec2 u_layerScale; // |scaleX|, |scaleY|: converts layer px to canvas px
 uniform float u_opacity;
 uniform int u_blendMode;
+uniform sampler2D u_jpeg;  // JPEG-ified colour (premultiplied over black, opaque)
+uniform bool u_hasJpeg;
+uniform bool u_hasAdjust;
 out vec4 outColor;
 ${BLEND_GLSL}
+vec4 premulAt(vec2 local) {
+  vec2 uv = local / u_srcSize;
+  vec4 s = texture(u_src, uv);
+  if (u_hasJpeg) s.rgb = min(texture(u_jpeg, uv).rgb, vec3(s.a));
+  return s;
+}
+vec3 straightAt(vec2 local) {
+  vec4 s = premulAt(local);
+  return s.a > 0.0 ? s.rgb / s.a : vec3(0.0);
+}
+${ADJUST_GLSL}
 void main() {
   vec4 dst = texelFetch(u_dst, ivec2(gl_FragCoord.xy), 0);
   vec2 local = (u_docToLocal * vec3(gl_FragCoord.xy, 1.0)).xy;
@@ -74,7 +96,9 @@ void main() {
     mask = clamp(mask + (e - 128.0) / 127.0, 0.0, 1.0);
   }
   if (u_hasMask || u_hasEdit) mask += (1.0 - mask) * u_ghost;
-  vec4 src = texture(u_src, local / u_srcSize) * (cov * mask * u_opacity);
+  vec4 s = premulAt(local);
+  if (u_hasAdjust && s.a > 0.0) s.rgb = adjustPixel(s.rgb / s.a, local) * s.a;
+  vec4 src = s * (cov * mask * u_opacity);
   outColor = compositePremul(u_blendMode, dst, src);
 }
 `;
@@ -132,6 +156,7 @@ export class Compositor {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly lookup: SourceLookup,
+    private readonly jpegLookup: JpegLookup = () => undefined,
   ) {
     this.layerProgram = compileProgram(gl, FULLSCREEN_VS, LAYER_FS);
     this.layerU = uniforms(gl, this.layerProgram, [
@@ -148,6 +173,16 @@ export class Compositor {
       "u_layerScale",
       "u_opacity",
       "u_blendMode",
+      "u_jpeg",
+      "u_hasJpeg",
+      "u_hasAdjust",
+      "u_brightness",
+      "u_contrast",
+      "u_hue",
+      "u_hasHue",
+      "u_saturation",
+      "u_deepFry",
+      "u_posterize",
     ]);
     this.unpremulProgram = compileProgram(gl, FULLSCREEN_VS, UNPREMULTIPLY_FS);
     this.unpremulU = uniforms(gl, this.unpremulProgram, ["u_src", "u_offset"]);
@@ -181,6 +216,7 @@ export class Compositor {
     gl.uniform1i(this.layerU.u_src!, 1);
     gl.uniform1i(this.layerU.u_mask!, 2);
     gl.uniform1i(this.layerU.u_edit!, 3);
+    gl.uniform1i(this.layerU.u_jpeg!, 4);
 
     for (const layer of doc.layers) {
       if (!layer.visible || layer.opacity <= 0) continue;
@@ -423,7 +459,63 @@ export class Compositor {
     gl.uniform1i(this.layerU.u_hasEdit!, edit ? 1 : 0);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, edit ? edit.texture : null);
+    this.setFilters(layer);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Sets the adjustment and filter uniforms for a layer (see render/adjust.ts). */
+  private setFilters(layer: Layer): void {
+    const { gl } = this;
+    const u = this.layerU;
+    const f = layer.filters;
+    const jpegId = f && f.jpeg > 0 ? this.jpegLookup(layer) : undefined;
+    const jpegSource = jpegId ? this.lookup(jpegId) : undefined;
+    const jpeg = jpegId && jpegSource && !(jpegSource instanceof PaintImage) ? this.textureForSource(jpegId, jpegSource) : undefined;
+    gl.uniform1i(u.u_hasJpeg!, jpeg ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, jpeg ?? null);
+    const a = layer.adjust;
+    const on = !isNeutral(a) || (!!f && (f.deepFry > 0 || f.posterize >= POSTERIZE_MIN));
+    gl.uniform1i(u.u_hasAdjust!, on ? 1 : 0);
+    if (!on) return;
+    gl.uniform1f(u.u_brightness!, a?.brightness ?? 0);
+    gl.uniform1f(u.u_contrast!, contrastFactor(a?.contrast ?? 0));
+    const hue = a?.hue ?? 0;
+    gl.uniform1i(u.u_hasHue!, hue !== 0 ? 1 : 0);
+    const m = hueMatrix(hue);
+    // GLSL mat3 is column-major.
+    gl.uniformMatrix3fv(u.u_hue!, false, new Float32Array([m[0]!, m[3]!, m[6]!, m[1]!, m[4]!, m[7]!, m[2]!, m[5]!, m[8]!]));
+    gl.uniform1f(u.u_saturation!, a?.bw ? 0 : (a?.saturation ?? 1));
+    gl.uniform1f(u.u_deepFry!, f?.deepFry ?? 0);
+    gl.uniform1f(u.u_posterize!, f && f.posterize >= POSTERIZE_MIN ? f.posterize : 0);
+  }
+
+  /**
+   * Reads an image's pixels back from the GPU, premultiplied, rows top to bottom (for
+   * JPEG-ify). Undefined for masks and missing images.
+   */
+  readImage(id: ImageId): RgbaImage | undefined {
+    const source = this.lookup(id);
+    if (!source) return undefined;
+    if (!(source instanceof ImageBitmap) && !(source instanceof PaintImage)) return premultiply(source);
+    if (source instanceof PaintImage && source.channels !== 4) return undefined;
+    const { gl } = this;
+    const target = source instanceof PaintImage ? this.paintTarget(id) : undefined;
+    const fb = target ? null : gl.createFramebuffer();
+    try {
+      if (fb) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textureForSource(id, source as ImageBitmap), 0);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target!.framebuffer);
+      }
+      const data = new Uint8Array(source.width * source.height * 4);
+      gl.readPixels(0, 0, source.width, source.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return { width: source.width, height: source.height, data };
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (fb) gl.deleteFramebuffer(fb);
+    }
   }
 
   /**

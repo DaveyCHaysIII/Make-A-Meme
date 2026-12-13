@@ -5,13 +5,13 @@ For a guided route through the code, in reading order, see [`CODE-MAP.md`](CODE-
 ```
 src/
   model/      Pure TS document: Document → Layer[] (ImageLayer | TextLayer later)
-              Layer = { transform, opacity, blendMode, visible, cutout?, maskId?, fileId? }
-              (+ adjustments, filters later). A "Paint" layer is an ImageLayer whose image
+              Layer = { transform, opacity, blendMode, visible, cutout?, maskId?, fileId?,
+              adjust?, filters? }. adjust.ts: colour adjustments and filters as plain data. A "Paint" layer is an ImageLayer whose image
               starts transparent.
               cutout.ts: scissors polygons and their geometry
   commands/   Every change is a Command { do, undo }. The history stack lives here.
   render/     WebGL2 compositor: one full-canvas pass per layer; one fragment shader applies
-              transform, cut-out mask, opacity and blend mode (adjustments later). Viewport and
+              transform, cut-out mask, adjustments and filters, opacity and blend mode. Viewport and
               export share it. mask.ts draws cut-out masks, brush.ts draws strokes.
               reference.ts, mask-reference.ts and brush-reference.ts are the CPU versions
               used by tests.
@@ -98,6 +98,20 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   drawn in the layer's own pixels, so they follow the layer's scale and rotation.
   `src/tools/stroke-path.ts` smooths the pointer path (quadratic curves through the
   midpoints) and spaces dabs evenly along it.
+- Adjustments and filters (`src/render/adjust.ts`) never change a layer's pixels: the layer
+  shader applies them as it samples. It unpremultiplies, then applies in order deep-fry
+  sharpening (from the four neighbouring layer pixels), brightness, contrast, hue rotation,
+  saturation (0 for black & white), the rest of deep-fry (more contrast and saturation, a
+  warm cast, noise hashed from the layer pixel so it moves with the layer), and posterize,
+  then premultiplies again. The same steps are in TypeScript in the same file, for the CPU
+  reference. Layers with neither skip all of it.
+- JPEG-ify ("needs more JPEG", `src/app/jpeg.ts`) can't run in a shader: the layer's pixels
+  are read back, re-encoded as JPEG a few times at low quality in a worker (or on the main
+  thread where a worker can't draw), and the decoded result is cached per image and amount.
+  The shader takes its colour from that texture and its alpha from the layer, so transparent
+  edges stay clean. While a new amount encodes, the nearest finished one is shown; while the
+  layer is being painted, none. Painted images carry a revision number so the cache knows
+  when to redo.
 - `src/render/reference.ts` is a CPU implementation of the same math. Playwright tests
   render fixture documents on the GPU and compare them with it.
 - `ScreenRenderer` (`src/render/viewport.ts`) draws the result to the window over a
