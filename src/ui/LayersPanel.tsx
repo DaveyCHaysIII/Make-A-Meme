@@ -1,18 +1,51 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Editor } from "../app/editor";
 import { BLEND_MODES, type BlendMode, type Layer } from "../model/document";
+import { onNativeFileHover } from "../platform/drop";
 import { Icon } from "./icons";
-
-const LAYER_DRAG_TYPE = "application/x-memeforge-layer";
+import { hitTest, trackPointerDrag } from "./pointer-drag";
 
 export function LayersPanel({ editor }: { editor: Editor }) {
   const doc = editor.displayDoc;
   // Topmost first, as in every image editor.
   const rows = doc.layers.map((layer, index) => ({ layer, index })).reverse();
   const [dragOver, setDragOver] = useState<number | null>(null);
+  // A photo dragged in from the desktop: highlight the panel, and place it as a layer on drop.
+  const [dropping, setDropping] = useState(false);
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  // Linux: desktop drags arrive natively, not as drag events (src/platform/drop.ts). The drop
+  // itself is placed by canvas-input; here we only show the highlight.
+  useEffect(
+    () =>
+      onNativeFileHover({
+        over: (x, y) => setDropping(hitTest(x, y, '[data-testid="layers-panel"]') !== null),
+        leave: () => setDropping(false),
+      }),
+    [],
+  );
 
   return (
-    <aside class="panel layers" data-testid="layers-panel">
+    <aside
+      class={`panel layers${dropping ? " dropping" : ""}`}
+      data-testid="layers-panel"
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        // dragleave also fires when moving onto a child; only clear when leaving the panel.
+        const to = e.relatedTarget as Node | null;
+        if (!to || !e.currentTarget.contains(to)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDropping(false);
+        void editor.import(Array.from(e.dataTransfer?.files ?? []), {});
+      }}
+    >
       <div class="panel-head">
         <h2>Layers</h2>
         <button class="icon-btn" title="Duplicate layer (Ctrl+J)" data-testid="duplicate-layer" disabled={!editor.selectedId} onClick={() => editor.duplicateLayer()}>
@@ -32,13 +65,26 @@ export function LayersPanel({ editor }: { editor: Editor }) {
               editor={editor}
               layer={layer}
               selected={layer.id === editor.selectedId}
+              index={index}
               dropTarget={dragOver === index}
-              onDragOverRow={() => setDragOver(index)}
-              onDropRow={(id) => {
-                setDragOver(null);
-                editor.reorderLayer(id, index);
+              onDragRow={(down) => {
+                // The row under the pointer, as its index in the bottom-to-top stack.
+                const rowAt = (x: number, y: number) => {
+                  const i = Number(hitTest(x, y, '[data-testid="layer-row"]')?.dataset.index);
+                  return Number.isInteger(i) ? i : null;
+                };
+                trackPointerDrag(down, {
+                  move: (x, y) => setDragOver(rowAt(x, y)),
+                  end: (x, y) => {
+                    setDragOver(null);
+                    const to = rowAt(x, y);
+                    // The dragged layer ends up selected, as a click on it would.
+                    editor.select(layer.id);
+                    if (to !== null && to !== index) editor.reorderLayer(layer.id, to);
+                  },
+                  cancel: () => setDragOver(null),
+                });
               }}
-              onDragEnd={() => setDragOver(null)}
             />
           ))}
         </ul>
@@ -52,13 +98,13 @@ interface RowProps {
   editor: Editor;
   layer: Layer;
   selected: boolean;
+  /** Position in the bottom-to-top stack. */
+  index: number;
   dropTarget: boolean;
-  onDragOverRow: () => void;
-  onDropRow: (id: string) => void;
-  onDragEnd: () => void;
+  onDragRow: (down: PointerEvent) => void;
 }
 
-function LayerRow({ editor, layer, selected, dropTarget, onDragOverRow, onDropRow, onDragEnd }: RowProps) {
+function LayerRow({ editor, layer, selected, index, dropTarget, onDragRow }: RowProps) {
   const [renaming, setRenaming] = useState(false);
   // Enter, Escape and blur can all fire for one edit (removing the input blurs it).
   // Only the first one counts.
@@ -82,21 +128,13 @@ function LayerRow({ editor, layer, selected, dropTarget, onDragOverRow, onDropRo
       class={`layer${selected ? " selected" : ""}${layer.visible ? "" : " hidden-layer"}${dropTarget ? " drop-target" : ""}`}
       data-testid="layer-row"
       data-name={layer.name}
-      draggable={!renaming}
+      data-index={index}
       onClick={() => editor.select(layer.id)}
-      onDragStart={(e) => e.dataTransfer?.setData(LAYER_DRAG_TYPE, layer.id)}
-      onDragOver={(e) => {
-        if (!Array.from(e.dataTransfer?.types ?? []).includes(LAYER_DRAG_TYPE)) return;
-        e.preventDefault();
-        onDragOverRow();
+      onPointerDown={(e) => {
+        // Buttons, the rename box and other controls in the row keep their own behaviour.
+        if (renaming || (e.target as HTMLElement).closest("button, input, select")) return;
+        onDragRow(e);
       }}
-      onDrop={(e) => {
-        const id = e.dataTransfer?.getData(LAYER_DRAG_TYPE);
-        if (!id) return;
-        e.preventDefault();
-        onDropRow(id);
-      }}
-      onDragEnd={onDragEnd}
     >
       <button
         class="icon-btn eye"

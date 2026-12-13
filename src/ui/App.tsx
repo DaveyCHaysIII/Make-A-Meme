@@ -29,7 +29,12 @@ export function App({ editor }: { editor: Editor }) {
   const input = useRef<CanvasInput | null>(null);
   const widths = useRef(loadWidths());
 
-  useEffect(() => attachShortcuts(editor, () => (input.current?.moveTool.dragging ?? false) || editor.scissors.draggingPoint), [editor]);
+  useEffect(() => {
+    const detach = attachShortcuts(editor, () => (input.current?.moveTool.dragging ?? false) || editor.scissors.draggingPoint);
+    // Shortcuts and canvas input (attached in a child's effect, which runs first) are live now.
+    document.documentElement.dataset.ready = "true";
+    return detach;
+  }, [editor]);
 
   const applyWidths = () => {
     shell.current?.style.setProperty("--files-w", `${widths.current.files}px`);

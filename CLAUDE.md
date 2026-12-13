@@ -50,11 +50,15 @@ Before opening a PR, all of these must pass: lint, typecheck, test, e2e, clippy.
   when the owner asks.
 - **Every feature PR must add `qa/pending/<feature>.md`** with manual test steps for a person
   on Windows, each with its expected result (copy `qa/TEMPLATE.md`). CI blocks the PR
-  otherwise. Docs- or CI-only PRs use the `no-qa` label instead.
+  otherwise. Keep its `## Linux (optional)` section: Linux QA never blocks a release, but
+  the Linux build and all automated checks do. Docs- or CI-only PRs use the `no-qa` label instead.
 - **Never tick a QA box (`- [x]`), and never move a QA file to `qa/done/` unless the owner
   says they have ticked it.** QA is a person checking a real build; automated tests are not QA.
 - Run `/code-review` on your PR and fix what it finds before asking for merge.
 - One milestone per PR. Link the milestone issue in the PR description.
+- **After every second milestone merges, write a code tour for the owner** (`docs/tours/` plus
+  a `qa/pending/code-review-*.md` checklist) before the next release. See docs/WORKFLOW.md,
+  "Owner code review".
 
 ## Style
 

@@ -1,5 +1,7 @@
 # Architecture
 
+For a guided route through the code, in reading order, see [`CODE-MAP.md`](CODE-MAP.md).
+
 ```
 src/
   model/      Pure TS document: Document → Layer[] (ImageLayer | TextLayer | PaintLayer)

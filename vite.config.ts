@@ -8,5 +8,9 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: { target: "es2022", outDir: "dist", sourcemap: true },
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    // CI sets MEMEFORGE_BUILD for dev builds so testers can tell them apart.
+    __APP_BUILD__: JSON.stringify(process.env.MEMEFORGE_BUILD ?? ""),
+  },
 });

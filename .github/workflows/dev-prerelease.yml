@@ -1,6 +1,9 @@
 name: Dev pre-release
 
-# Every merge to dev publishes an installable build for QA.
+# Every merge to dev builds Windows and Linux installers and publishes them together as a
+# pre-release for QA (nothing is published unless both builds succeed), then deletes all
+# but the newest KEEP_DEV_BUILDS dev builds (and their dev-* tags). Versioned releases (v*)
+# are never touched.
 
 on:
   push:
@@ -14,7 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  publish:
+  windows:
+    name: Windows build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,15 +28,77 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm ci
-      - run: npx tauri build
-      - name: Publish pre-release
+      - name: Name the build
         shell: bash
+        # Shown in the window title and status bar; matches this pre-release's tag below.
+        run: echo "MEMEFORGE_BUILD=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - run: npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          retention-days: 3
+
+  linux:
+    name: Linux build
+    # 22.04 rather than latest: an AppImage built on older glibc runs on more distros.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: npm ci
+      - name: Name the build
+        shell: bash
+        # Shown in the window title and status bar; matches this pre-release's tag below.
+        run: echo "MEMEFORGE_BUILD=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - run: npx tauri build --bundles appimage,deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+          retention-days: 3
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: bundles, merge-multiple: true }
+      - name: Publish pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="dev-${GITHUB_SHA::7}"
-          gh release create "$tag" \
-            src-tauri/target/release/bundle/nsis/*.exe \
-            src-tauri/target/release/bundle/msi/*.msi \
+          # The artifacts keep their bundle/<kind>/ folders; upload the files inside them.
+          mapfile -t files < <(find bundles -type f)
+          printf '%s\n' "${files[@]}"
+          gh release create "$tag" "${files[@]}" \
+            --repo "${{ github.repository }}" \
             --prerelease --target "$GITHUB_SHA" --title "Dev build $tag" \
-            --notes "Install this build and work through the checklists in qa/pending/ on the dev branch."
+            --notes "Install this build and work through the checklists in qa/pending/ on the dev branch.
+
+          Windows: the .exe (or .msi) installer. Its QA is required before a release.
+          Linux: the .AppImage (any distro) or .deb (Ubuntu, Debian). Linux QA is optional: use the Linux section of each checklist and note your distro in its Tested on line."
+
+      - name: Prune old dev builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_DEV_BUILDS: 3
+        run: |
+          old="$(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq \
+            '[.[] | select(.prerelease and (.tag_name | startswith("dev-")))]
+             | sort_by(.published_at) | reverse | .[env.KEEP_DEV_BUILDS | tonumber:] | .[].tag_name')"
+          for tag in $old; do
+            echo "Deleting old dev build $tag"
+            gh release delete "$tag" --repo "${{ github.repository }}" --cleanup-tag --yes
+          done
+          [ -n "$old" ] || echo "Nothing to prune."

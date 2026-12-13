@@ -1,7 +1,8 @@
 name: QA gates
 
 # Gate 1 (feature -> dev): the PR must bring QA tasks.
-# Gate 2 (dev -> main):    the PR must come from dev, and every QA task must be checked.
+# Gate 2 (dev -> main):    the PR must come from dev, every QA task must be checked, and
+#                           the version must not be released yet (bump it on dev first).
 # See docs/WORKFLOW.md.
 
 on:
@@ -53,3 +54,31 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run qa:check -- complete
+
+  version-is-new:
+    name: version-is-new
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: The version in package.json has no release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          cargo="$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)"
+          if [ "$cargo" != "$version" ]; then
+            echo "::error::package.json says $version but src-tauri/Cargo.toml says $cargo. Bump both on dev."
+            exit 1
+          fi
+          # Only a 404 means "not released"; any other error fails the check rather than passing it.
+          if out="$(gh api "repos/${{ github.repository }}/releases/tags/v$version" --jq .tag_name 2>&1)"; then
+            echo "::error::v$version is already released. Merge a version bump into dev first (package.json and src-tauri/Cargo.toml); this PR re-checks when dev changes."
+            exit 1
+          elif ! grep -q "HTTP 404" <<<"$out"; then
+            echo "::error::Couldn't check for an existing v$version release: $out"
+            exit 1
+          fi
+          echo "## Version: v$version is new" >> "$GITHUB_STEP_SUMMARY"

@@ -42,8 +42,17 @@ export class FileLibrary {
     return file;
   }
 
-  setThumb(id: string, thumbUrl: string): void {
+  remove(id: string): FileEntry | undefined {
+    const file = this.get(id);
+    if (file) this.entries = this.entries.filter((f) => f.id !== id);
+    return file;
+  }
+
+  /** Stores a file's thumbnail. Returns false if the file is gone (removed meanwhile). */
+  setThumb(id: string, thumbUrl: string): boolean {
+    if (!this.get(id)) return false;
     this.entries = this.entries.map((f) => (f.id === id ? { ...f, thumbUrl } : f));
+    return true;
   }
 }
 

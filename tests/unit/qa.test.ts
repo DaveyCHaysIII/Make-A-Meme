@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkQaAttached, checkQaComplete, newlyTicked, parseQaFile } from "../../scripts/qa-lib";
+import { checkQaAttached, checkQaComplete, newlyTicked, parseQaFile, qaReport } from "../../scripts/qa-lib";
 
 const file = (path: string, content: string) => ({ path, content });
 
@@ -63,5 +63,89 @@ describe("gate 2: QA complete", () => {
 describe("newlyTicked", () => {
   it("lists tasks that changed from unchecked to checked", () => {
     expect(newlyTicked("- [ ] a\n- [ ] b\n- [x] c", "- [x] a\n- [ ] b\n- [x] c")).toEqual(["a"]);
+  });
+});
+
+describe("optional sections", () => {
+  const content = [
+    "# QA: Feature",
+    "Tested on: Windows 11, RTX 3060",
+    "- [x] one",
+    "- [x] two _(waived by owner: no trackpad)_",
+    "",
+    "## Linux (optional)",
+    "Tested on: <distro, X11 or Wayland, GPU>",
+    "- [ ] All steps above pass on Linux",
+  ].join("\n");
+
+  it("marks tasks under an (optional) heading and reads Tested on", () => {
+    const f = parseQaFile("qa/pending/f.md", content);
+    expect(f.tasks.map((t) => t.optional)).toEqual([false, false, true]);
+    expect(f.sections.map((s) => [s.name, s.optional, s.testedOn])).toEqual([
+      [null, false, "Windows 11, RTX 3060"],
+      ["Linux", true, null],
+    ]);
+  });
+
+  it("does not block gate 2", () => {
+    const r = checkQaComplete([file("qa/pending/f.md", content)]);
+    expect(r.ok).toBe(true);
+    expect(r.messages.join("\n")).toContain("Linux (optional, does not block): not tested");
+  });
+
+  it("does not satisfy gate 1 on its own", () => {
+    const onlyOptional = "# QA: F\n- [x] done\n## Linux (optional)\n- [ ] on linux\n";
+    expect(checkQaAttached([file("qa/pending/f.md", onlyOptional)]).ok).toBe(false);
+  });
+
+  it("other headings stay required", () => {
+    const f = parseQaFile("a", "# QA: F\n## Drawing\n- [ ] draw\n");
+    expect(f.tasks[0]?.optional).toBe(false);
+    expect(checkQaComplete([file("qa/pending/a.md", "# QA: F\n## Drawing\n- [ ] draw\n")]).ok).toBe(false);
+  });
+});
+
+describe("qaReport", () => {
+  it("says how far each platform got and on what machine", () => {
+    const linuxDone = "# QA: B\n- [x] x\n## Linux (optional)\nTested on: Ubuntu 24.04, Wayland\n- [x] all pass\n";
+    const report = qaReport([
+      file("qa/done/a.md", "# QA: A\n- [x] one\n- [x] two _(waived by owner)_\n"),
+      file("qa/done/b.md", linuxDone),
+      file("qa/done/c.md", "# QA: C\n- [x] x\n## Linux (optional)\n- [x] a\n- [ ] b\n"),
+    ]);
+    expect(report).toContain("- **A**: Windows: 1/2 passed, 1 waived, machine not recorded. Linux: not tested.");
+    expect(report).toContain("- **B**: Windows: 1/1 passed, machine not recorded. Linux: 1/1 passed, tested on Ubuntu 24.04, Wayland.");
+    expect(report).toContain("- **C**: Windows: 1/1 passed, machine not recorded. Linux: 1/2 passed, 1 not done, machine not recorded.");
+  });
+
+  it("handles a release with no checklists", () => {
+    expect(qaReport([])).toContain("No QA checklists in this release.");
+  });
+});
+
+describe("review fixes", () => {
+  it("recognises optional sections at any heading level below the title", () => {
+    const f = parseQaFile("a", "# QA: F\n- [x] a\n### Linux (optional)\n- [ ] b\n");
+    expect(f.tasks.map((t) => t.optional)).toEqual([false, true]);
+  });
+
+  it("still says Linux: not tested when the Linux section has no tasks", () => {
+    expect(qaReport([file("qa/done/a.md", "# QA: A\n- [x] a\n## Linux (optional)\nTested on:\n")])).toContain(
+      "Linux: not tested",
+    );
+  });
+});
+
+describe("owner code review checklists", () => {
+  it("are reported as areas read, with no platform status", () => {
+    const review = "# QA: Owner code review, M3b and M4\n- [x] model\n- [x] tools\n- [ ] render\n";
+    const report = qaReport([file("qa/pending/code-review-m3b-m4.md", review)]);
+    expect(report).toContain("- **Owner code review, M3b and M4**: Owner code review: 2/3 areas read.");
+    expect(report).not.toContain("Linux:");
+  });
+
+  it("block gate 2 until every area is read", () => {
+    const review = "# QA: Owner code review, M3b and M4\n- [x] model\n- [ ] render\n";
+    expect(checkQaComplete([file("qa/pending/code-review-m3b-m4.md", review)]).ok).toBe(false);
   });
 });

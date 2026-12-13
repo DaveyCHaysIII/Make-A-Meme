@@ -276,6 +276,87 @@ test.describe("move tool", () => {
     expect(layers).toEqual(["bg", "sticker", "sticker"]);
     expect(await hooks(page).selectedName()).toBe("sticker");
   });
+
+  test("Escape cancels dragging a file from the Files panel", async ({ page }) => {
+    const item = (await page.getByTestId("file-item").nth(1).boundingBox())!;
+    const canvas = (await page.getByTestId("canvas").boundingBox())!;
+    await page.mouse.move(item.x + 20, item.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2, { steps: 5 });
+    await expect(page.getByTestId("file-drag-ghost")).toHaveClass(/over-canvas/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("file-drag-ghost")).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
+  });
+
+  test("a drag whose button came up outside the window drops nothing", async ({ page }) => {
+    const item = (await page.getByTestId("file-item").nth(1).boundingBox())!;
+    const canvas = (await page.getByTestId("canvas").boundingBox())!;
+    const [cx, cy] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
+    await page.mouse.move(item.x + 20, item.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy, { steps: 5 });
+    await expect(page.getByTestId("file-drag-ghost")).toHaveClass(/over-canvas/);
+    // The pointer comes back over the canvas with no button held: the release was elsewhere.
+    await page.evaluate(
+      ([x, y]) =>
+        window.dispatchEvent(
+          new PointerEvent("pointermove", { pointerId: 1, isPrimary: true, buttons: 0, clientX: x, clientY: y, bubbles: true }),
+        ),
+      [cx + 5, cy + 5],
+    );
+    await expect(page.getByTestId("file-drag-ghost")).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
+  });
+});
+
+test.describe("files panel", () => {
+  test.beforeEach(async ({ page }) => setup(page));
+  const items = (page: Page) => page.getByTestId("file-item");
+
+  test("click selects a file; Delete removes it and leaves the layers alone", async ({ page }) => {
+    await items(page).nth(0).click();
+    await expect(items(page).nth(0)).toHaveClass(/selected/);
+    // Only one thing is selected: choosing a file deselects the layer.
+    expect(await hooks(page).selectedName()).toBeNull();
+    await page.keyboard.press("Delete");
+    expect(await hooks(page).fileNames()).toEqual(["sticker"]);
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
+    // The next file is selected, so Backspace removes that one too.
+    await expect(items(page).nth(0)).toHaveClass(/selected/);
+    await page.keyboard.press("Backspace");
+    await expect(items(page)).toHaveCount(0);
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
+  });
+
+  test("a layer placed from a removed file still draws, through undo and redo", async ({ page }) => {
+    const before = await hooks(page).readPixels();
+    const stickerThumb = page.getByTestId("layer-row").nth(0).locator(".thumb img");
+    await expect(stickerThumb).toHaveCount(1);
+    await items(page).nth(1).click();
+    await page.keyboard.press("Delete");
+    expect(await hooks(page).fileNames()).toEqual(["bg"]);
+    // The layer keeps its thumbnail, and it still loads (the URL wasn't revoked).
+    await expect(stickerThumb).toHaveCount(1);
+    expect(await stickerThumb.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
+    expect(await hooks(page).readPixels()).toEqual(before);
+    await page.keyboard.press("Control+z");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "1");
+    await page.keyboard.press("Control+y");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "2");
+    expect(await hooks(page).readPixels()).toEqual(before);
+  });
+
+  test("selecting a layer again makes Delete remove the layer, not the file", async ({ page }) => {
+    await items(page).nth(0).click();
+    await page.getByTestId("layer-row").nth(0).click();
+    await expect(items(page).nth(0)).not.toHaveClass(/selected/);
+    await page.keyboard.press("Delete");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-layers", "1");
+    await expect(items(page)).toHaveCount(2);
+  });
 });
 
 test.describe("layers panel", () => {
@@ -298,6 +379,18 @@ test.describe("layers panel", () => {
     expect(px.data.slice(i, i + 3)).not.toEqual([255, 200, 0]);
     await page.keyboard.press("Control+z");
     expect((await sticker(page))?.visible).toBe(true);
+  });
+
+  test("text dragged into the rename box is inserted, not blocked", async ({ page }) => {
+    await rows(page).nth(0).locator(".layer-name").dblclick();
+    const prevented = await page.getByTestId("rename-input").evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", "cool guy");
+      const e = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt });
+      el.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(prevented).toBe(false);
   });
 
   test("double-click renames", async ({ page }) => {
@@ -334,6 +427,14 @@ test.describe("layers panel", () => {
     expect(await hooks(page).layerNames()).toEqual(["bg", "sticker"]);
     await page.keyboard.press("Control+[");
     expect(await hooks(page).layerNames()).toEqual(["sticker", "bg"]);
+  });
+
+  test("dragging a layer row selects that layer", async ({ page }) => {
+    await rows(page).nth(1).click();
+    expect(await hooks(page).selectedName()).toBe("bg");
+    await rows(page).nth(0).dragTo(rows(page).nth(1));
+    expect(await hooks(page).layerNames()).toEqual(["sticker", "bg"]);
+    expect(await hooks(page).selectedName()).toBe("sticker");
   });
 
   test("duplicate and delete (buttons and keys)", async ({ page }) => {

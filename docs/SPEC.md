@@ -12,7 +12,8 @@ The folder is empty, so this is a new project. Decisions so far: **Tauri 2 + Typ
 ### Why this stack
 - **Agents can check their own work.** The app's UI is a web page, so in the Linux container an agent can run it in Chromium, drive it with Playwright, screenshot it and compare images. An agent that can see its result makes far fewer mistakes, which is the main reason to pick this stack.
 - **WebGL2 does the heavy pixel work on the GPU**: compositing, blend modes, masks and color adjustments are each one shader pass per layer, so a 4K canvas stays at 60fps.
-- **Tauri's Rust side stays small**: file dialogs, the Windows clipboard (image read/write), saving files and the installer. The installer is about 5–10 MB and uses WebView2, which ships with Windows 10 and 11.
+- **Tauri's Rust side stays small**: file dialogs, the clipboard (image read/write), saving files and the installers. The Windows installer is about 5–10 MB and uses WebView2, which ships with Windows 10 and 11.
+- **Linux is a second, optional platform.** CI also builds an AppImage and a `.deb`, which run in WebKitGTK instead of Chromium. The Linux build must pass CI like the Windows one, but its manual QA is optional and never blocks a release (see docs/WORKFLOW.md). Native code must work on both: for the clipboard, use a cross-platform crate such as `arboard`, which covers Windows, X11 and Wayland, not Windows-only APIs.
 - **Avoid:** Electron (150 MB and slow to start), and C#/WinUI (agents can't build or run it on Linux).
 
 ### Architecture
@@ -57,7 +58,7 @@ Project files (`.meme`) can be added later as a zip holding `doc.json` and the l
 - **Needs more JPEG** slider, and a one-click deep fry.
 - **Magic wand / color-key** to mask out a solid background (the first item after the MVP).
 - **Auto-fit canvas** to the first image, plus quick crop presets (1:1, 16:9, 9:16).
-- **Fonts:** bundle open fonts such as Anton (Impact-like) and Oswald, and also list the installed system fonts, which includes Impact on Windows. We don't redistribute Impact itself.
+- **Fonts:** bundle open fonts such as Anton (Impact-like) and Oswald, and also list the installed system fonts, which includes Impact on Windows (Linux usually has no Impact, so the bundled fonts are the default there). We don't redistribute Impact itself.
 
 ---
 
@@ -126,11 +127,11 @@ feat/<name> ──PR──▶ dev ──"Release" PR──▶ main (production)
   - [ ] Ctrl+Z after closing → the cut-out is removed, the image is intact
   ```
 - **Gate 1, feature → dev** (the `qa-attached` CI check): fails unless the PR adds or changes at least one file under `qa/pending/` containing at least one `- [ ]` item. A PR labeled `no-qa` skips this, for docs and CI-only changes.
-- **Gate 2, dev → main** (the `qa-complete` CI check): fails if any file under `qa/pending/` still has an unchecked `- [ ]`. QA is done on the **dev build**: every merge to dev has CI publish an installable Windows pre-release (`dev-<short-sha>`). The owner installs it, run the steps, then tick the boxes and move the files to `qa/done/` in a small PR to dev (or asks an agent to move them after they've ticked them).
-- **The release PR** from dev to main gets a generated changelog listing the QA files it ships. Merging it tags a version (`v0.x.y`) and CI publishes the Windows installer as a GitHub Release.
+- **Gate 2, dev → main** (the `qa-complete` CI check): fails if any file under `qa/pending/` still has an unchecked required `- [ ]`. Tasks under an `(optional)` heading, such as `## Linux (optional)`, never block. QA is done on the **dev build**: every merge to dev has CI publish an installable Windows and Linux pre-release (`dev-<short-sha>`). The owner installs it, run the steps, then tick the boxes and move the files to `qa/done/` in a small PR to dev (or asks an agent to move them after they've ticked them).
+- **The release PR** from dev to main gets a generated changelog listing the QA files it ships. Merging it tags a version (`v0.x.y`) and CI publishes the Windows and Linux installers as a GitHub Release. The release notes start with a QA summary: for each checklist, how far the Windows and Linux checks got and on what machine.
 
 **GitHub branch protection:**
-- `main`: changes only by PR, only from `dev` (the `source-is-dev` check), with `qa-complete`, tests and the Windows build required.
+- `main`: changes only by PR, only from `dev` (the `source-is-dev` check), with `qa-complete`, tests and the Windows and Linux builds required.
 - `dev`: changes only by PR, with `qa-attached`, tests, lint and golden-image tests required.
 - No direct pushes to either branch. Agents work only on `feat/*` branches.
 
@@ -159,10 +160,10 @@ The gate checks are small scripts (`scripts/qa-check.ts`, run by `.github/workfl
 - **M3b Brush + Eraser**: GPU dab painting, color and eyedropper, an eraser that paints into the mask, and undo that saves only the area a stroke touched. Golden tests replay recorded strokes.
 - **M4 Adjustments + filters**: saturation, B&W, hue, brightness and contrast, plus deep-fry, JPEG-ify and posterize.
 - **M5 Text layers + caption presets + bundled fonts**.
-- **M6 Clipboard + export**: paste as a layer, copy the composite, save PNG/JPEG. Includes the Rust clipboard commands.
+- **M6 Clipboard + export**: paste as a layer, copy the composite, save PNG/JPEG. Includes the Rust clipboard commands, which must work on Windows and on Linux (X11 and Wayland).
 - **M7 Polish**: shortcut sheet, speed pass against the targets, installer icon, README with GIFs.
 
 ## Verification
-- On every PR, CI runs unit tests, the Playwright golden-image tests and the Windows build.
+- On every PR, CI runs unit tests, the Playwright golden-image tests and the Windows and Linux builds.
 - After each milestone, the agent drives the web build in the container with Playwright, takes screenshots and attaches them to the PR.
 - Final check: install the CI-built `.exe` on a Windows machine, then paste two images, cut a face out of one with the scissors, set its saturation to 0, add top and bottom text, press Ctrl+Shift+C and paste the result into Discord.

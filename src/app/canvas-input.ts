@@ -2,12 +2,12 @@
  * Pointer, wheel and drop handling for the canvas area: zoom toward the cursor, pan with
  * Space-drag or middle-drag, route other drags to the active tool, and accept files.
  */
+import { onNativeFileDrop } from "../platform/drop";
+import { isImageName } from "./import";
 import { panBy, screenToDoc, wheelFactor } from "../render/view";
 import { MoveTool, type HandleId } from "../tools/move-tool";
 import type { Editor } from "./editor";
 
-/** MIME type used when dragging an entry from the Files panel. */
-export const FILE_DRAG_TYPE = "application/x-memeforge-file";
 
 export interface CanvasInput {
   readonly moveTool: MoveTool;
@@ -161,12 +161,10 @@ export function attachCanvasInput(
     setCursor();
   };
 
-  // Files: from Explorer (placed at the drop point) or from the Files panel.
+  // Files from Explorer, placed at the drop point. (Files panel entries are dragged with
+  // pointer events instead, see src/ui/FilesPanel.tsx.)
   let depth = 0;
-  const accepts = (e: DragEvent) => {
-    const types = Array.from(e.dataTransfer?.types ?? []);
-    return types.includes("Files") || types.includes(FILE_DRAG_TYPE);
-  };
+  const accepts = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
   const onDragEnter = (e: DragEvent) => {
     if (!accepts(e)) return;
     e.preventDefault();
@@ -183,28 +181,49 @@ export function attachCanvasInput(
     depth = Math.max(0, depth - 1);
     if (depth === 0) onDragFiles(false);
   };
+  /** Into an empty canvas the first file becomes the canvas and the rest are centred on it. */
+  const dropPoint = (e: { clientX: number; clientY: number }) => {
+    const [x, y] = docPoint(e);
+    return editor.doc.width > 0 ? { x, y } : undefined;
+  };
   const onDrop = (e: DragEvent) => {
     if (!accepts(e)) return;
     e.preventDefault();
     e.stopPropagation();
     depth = 0;
     onDragFiles(false);
-    const [x, y] = docPoint(e);
-    // Into an empty canvas the first file becomes the canvas and the rest are centred on it.
-    const at = editor.doc.width > 0 ? { x, y } : undefined;
-    const fileId = e.dataTransfer?.getData(FILE_DRAG_TYPE);
-    if (fileId) editor.placeFile(fileId, at);
-    else void editor.import(Array.from(e.dataTransfer?.files ?? []), { at });
+    void editor.import(Array.from(e.dataTransfer?.files ?? []), { at: dropPoint(e) });
   };
 
-  const onWindowDragOver = (e: DragEvent) => {
-    if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) e.preventDefault();
-  };
+  // Every drop that reaches the window is handled here, whatever it carries, so the webview
+  // never opens it itself and replaces the app. That happens with a link dragged from a
+  // browser, and on Linux with every file manager drop (WebKitGTK reports those as a bare
+  // link list, not as files). Files among it go to the Files panel.
+  const onWindowDragOver = (e: DragEvent) => e.preventDefault();
   const onWindowDrop = (e: DragEvent) => {
-    if (!Array.from(e.dataTransfer?.types ?? []).includes("Files")) return;
+    // Text dragged into a text field (the layer rename box) is still inserted as usual.
+    if (isTyping(e.target) && !e.dataTransfer?.types.includes("Files")) return;
     e.preventDefault();
     void editor.import(Array.from(e.dataTransfer?.files ?? []));
   };
+
+  // Linux: desktop drops arrive natively instead (see src/platform/drop.ts).
+  const inArea = (x: number, y: number) => {
+    const r = area.getBoundingClientRect();
+    return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+  };
+  const stopNativeDrop = onNativeFileDrop({
+    wants: isImageName,
+    over: (x, y) => onDragFiles(inArea(x, y)),
+    leave: () => onDragFiles(false),
+    drop: (files, x, y) => {
+      onDragFiles(false);
+      if (inArea(x, y)) void editor.import(files, { at: dropPoint({ clientX: x, clientY: y }) });
+      // Onto the Layers panel: placed as a layer, centred, as when dropped on Windows.
+      else if (document.elementFromPoint(x, y)?.closest('[data-testid="layers-panel"]')) void editor.import(files, {});
+      else void editor.import(files);
+    },
+  });
 
   area.addEventListener("wheel", onWheel, { passive: false });
   area.addEventListener("pointerdown", onPointerDown);
@@ -222,7 +241,7 @@ export function attachCanvasInput(
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
-  // Files dropped anywhere else (tool bar, Layers panel) go to the Files panel. Without this
+  // Files dropped anywhere else (tool bar, status bar) go to the Files panel. Without this
   // the webview would open the file itself and replace the app.
   window.addEventListener("pointerdown", onWindowPointerDown, true);
   window.addEventListener("dragover", onWindowDragOver);
@@ -248,6 +267,7 @@ export function attachCanvasInput(
       window.removeEventListener("pointerdown", onWindowPointerDown, true);
       window.removeEventListener("dragover", onWindowDragOver);
       window.removeEventListener("drop", onWindowDrop);
+      stopNativeDrop();
     },
   };
 }
