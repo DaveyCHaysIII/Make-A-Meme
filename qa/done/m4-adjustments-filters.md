@@ -32,7 +32,7 @@ The new controls are in the Properties section of the Layers panel, under **Adju
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: EndeavourOS (rolling), KDE Plasma on Wayland, `.AppImage` from dev-c8cda50; no WebKit workaround needed
+Tested on: EndeavourOS (rolling), ThinkPad X1 Carbon 6th gen (Intel UHD 620), KDE Plasma on Wayland, `.AppImage` from dev-c8cda50; no WebKit workaround needed
 
 - [x] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows
 - [x] JPEG on the big photo → it still works (on Linux it may run on the main thread, so a short pause after you let go is OK; note how long): about 3–5 s on the same 4K photo as on Windows

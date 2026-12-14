@@ -31,7 +31,7 @@ tool bar when the Brush (B) or Eraser (E) is on.
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: EndeavourOS (rolling), KDE Plasma on Wayland, `.AppImage` from dev-c8cda50; no WebKit workaround needed
+Tested on: EndeavourOS (rolling), ThinkPad X1 Carbon 6th gen (Intel UHD 620), KDE Plasma on Wayland, `.AppImage` from dev-c8cda50; no WebKit workaround needed
 
 Note: after using sliders for a while, V/S/B/E and [ ] sometimes stopped working. Not caused by this feature (a slider kept the keyboard focus); fixed in #47, QA in `qa/pending/shortcut-focus.md`.
 
