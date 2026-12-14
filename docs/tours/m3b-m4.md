@@ -5,7 +5,7 @@ Covers PR #34 (M3b, with the Files panel fix #30) and PR #36 (M4). It assumes yo
 reading order, what the code does, why it was built that way, and **where I'm least sure**.
 That last part is the best place to ask questions.
 
-Tick one box per area in `qa/pending/code-review-m3b-m4.md` once you have read it.
+The checklist for this tour is `qa/done/code-review-m3b-m4.md` (done 2026-12-14).
 
 M3b is the biggest change since the first review, because it is the first time pixels
 change after import. Before M3b every image was read-only. Most of M3b's complexity comes
