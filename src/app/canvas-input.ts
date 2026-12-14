@@ -26,15 +26,21 @@ export function isTyping(target: EventTarget | null): boolean {
   return el.tagName === "INPUT" && !NON_TEXT_INPUTS.has((el as HTMLInputElement).type);
 }
 
+/** Keys a focused slider, checkbox or dropdown uses itself (Delete and Backspace too, so a stray press never deletes the layer). */
+const CONTROL_KEYS = new Set([" ", "Enter", "Home", "End", "PageUp", "PageDown", "Delete", "Backspace"]);
+
 /**
- * True when the focused control uses this plain key itself: arrows and letters on a slider
- * or dropdown, Space and Enter on a button. Ctrl shortcuts such as undo still work there.
+ * True when the focused control uses this plain key itself: arrows, Space and the like on a
+ * slider or dropdown, Space and Enter on a button. Letters and [ ] are never the control's,
+ * so tool keys and brush size keep working after a slider is dragged (it keeps focus). Ctrl
+ * shortcuts such as undo work everywhere.
  */
 export function usesPlainKey(target: EventTarget | null, key: string): boolean {
   const el = target as HTMLElement | null;
   if (!el) return false;
   if (el.tagName === "BUTTON") return key === " " || key === "Enter";
-  return el.tagName === "INPUT" || el.tagName === "SELECT";
+  if (el.tagName !== "INPUT" && el.tagName !== "SELECT") return false;
+  return key.startsWith("Arrow") || CONTROL_KEYS.has(key);
 }
 
 export function attachCanvasInput(
@@ -69,6 +75,10 @@ export function attachCanvasInput(
   };
 
   const onPointerDown = (e: PointerEvent) => {
+    // Working on the canvas ends work on a panel control: a slider or text box must not keep
+    // focus (and keys) because a tool called preventDefault, or the web view keeps it anyway.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused !== document.body && !area.contains(focused)) focused.blur();
     if (pan || toolPointer !== null) return;
     if (e.button === 1 || (e.button === 0 && spaceHeld)) {
       e.preventDefault();
