@@ -225,20 +225,15 @@ how it works:
 - Where a worker can't draw (older Linux WebKitGTK), the same code runs on the main thread.
 
 **Least sure:**
-- **A likely bug:** painting on a layer that has JPEG on and was painted before (so it
-  already owns its pixels; the first stroke on a file's layer makes a copy and isn't
-  affected). During the stroke the image's
-  `revision` doesn't change yet (it changes when the stroke ends), so the old JPEG keeps
-  showing and **the stroke you're painting is hidden until you let go**. Then the layer
-  shows without JPEG until the new one is ready. The QA file describes this differently
-  ("may show without JPEG while you paint"). This needs a small fix: draw without JPEG
-  while that layer is being painted.
-- The read-back in `readImage` runs on the main thread. For a 4K layer it can take more
-  than a frame (16 ms), once per change of pixels. That breaks the "nothing over 16 ms"
-  rule a little. Reading back in tiles over several frames, or with an async read (a
-  PBO and a fence), would fix it.
-- If the worker ever hangs without an error, JPEG-ify stops for the session: there is no
-  timeout.
+- **Fixed in PR #38**, after `/code-review`: strokes on a JPEG layer used to stay hidden
+  until mouse-up (the old JPEG kept showing, because the image's `revision` only changes
+  when a stroke ends). `lookup` now returns nothing while that layer's own image is being
+  painted (`busy(imageId)`). The same PR made `readImage` asynchronous (a pixel buffer and
+  a fence, polled between frames), added a 30 s timeout per worker job, and retries
+  read-backs that fail during a graphics reset. If you read this before #38 merges, read
+  `jpeg.ts` from that branch.
+- The main-thread fallback (no worker) still prepares the canvas on the main thread, which
+  can take a frame or two on a 4K layer. Only older Linux WebKitGTK uses it.
 - `jpeg.ts` has the most hand-written state in M4 (five maps and sets). If any area deserves
   questions, it's this one.
 

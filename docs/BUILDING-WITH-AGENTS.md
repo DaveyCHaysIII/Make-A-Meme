@@ -1,0 +1,101 @@
+# Building MemeForge with AI agents
+
+MemeForge is written mostly by AI coding agents (Claude Code). The owner decides what gets
+built, checks every feature by hand on real machines, reads the code, and merges. This page
+is how that works, and how the process has changed as we found its gaps.
+
+## Who does what
+
+| | Agent | Owner |
+|---|---|---|
+| Plan | Drafts milestone issues from `docs/SPEC.md` | Sets priorities, makes product calls |
+| Build | Writes code, tests, docs and the QA checklist on a `feat/*` branch | — |
+| Check | Lint, types, unit and browser tests, `/code-review` and its fixes | Hand QA on Windows (and Linux, optional) |
+| Ship | Opens PRs to `dev`, release PRs when asked | Merges, reads a code tour every second milestone |
+
+The rules the agents follow are in [`CLAUDE.md`](../CLAUDE.md); the full process is in
+[`WORKFLOW.md`](WORKFLOW.md). Lasting decisions are in [`adr/`](adr/).
+
+## The guardrails
+
+- **CI gates, not promises.** A feature PR can't enter `dev` without a QA checklist; a release
+  can't reach `main` while a required QA box is unticked, if its version was already
+  released, or if the README wasn't updated. Agents may not tick QA boxes.
+- **GPU work is checked against plain code.** Every shader has a slow CPU version in
+  TypeScript; browser tests compare the two pixel by pixel, plus golden images.
+- **Review in layers.** `/code-review` on each PR, hand QA on each build, and an owner code
+  tour ([`tours/`](tours/)) every second milestone.
+
+## What the process caught
+
+Agents write plausible code that is sometimes wrong. These were caught before a release:
+
+- **Linux drag-and-drop replaced the app with the bare image** (QA on EndeavourOS, fixed in
+  #24). The browser tests ran Chromium; Linux uses WebKitGTK, which reports file drops
+  differently.
+- **Removing a file left its layers on the canvas** (QA, issue #30, fixed in #34).
+- **Brush strokes were invisible on a layer with "needs more JPEG"** (found while writing
+  the M4 code tour, confirmed by `/code-review`, fixed in #38 with a test that fails
+  without the fix).
+- **M3b's first draft kept undo history with no memory limit** and read whole 4K images back
+  from the GPU on the first stroke (`/code-review`, fixed before merge in #34).
+
+## Process changelog
+
+Each entry: what went wrong or was missing, and what changed. Newest last.
+
+### 2026-12-10: QA as files, gated by CI
+Starting point ([ADR 3](adr/0003-qa-gates-in-repo.md)). Each feature brings a Markdown QA
+checklist; CI refuses feature PRs without one and releases with unticked boxes.
+
+### 2026-12-11: Waiving a QA step explicitly
+Two steps couldn't be run (no trackpad, no tiny test image). Rather than tick them or leave
+them blocking, the owner waives them in the file with a reason (#11).
+
+### 2026-12-12: Releases can't reuse a version
+0.2.0 was published as **v0.1.0**: the release PR merged seconds before the version bump
+reached `dev`, and both were green. Added the `version-is-new` check, and the rule "merge
+the bump first, the release last" (#16).
+
+### 2026-12-12: Dev builds are pruned
+Every merge to `dev` publishes a test build, and they piled up (11). CI now keeps the newest
+3 (#18).
+
+### 2026-12-12: Linux builds, with optional QA
+Added Linux installers. Automated checks block a release on Linux too, but hand QA on Linux
+is optional and the release notes say whether it was done (#20).
+
+### 2026-12-12: The owner reads the code
+Hand QA shows the app works, not that the owner understands it. Added a guided code map
+(#21) and a mandatory owner code tour every second milestone, enforced through a QA
+checklist that blocks the release (#23).
+
+### 2026-12-13: Sync `main` back into `dev` after each release
+After 0.2.0, `dev` lacked `main`'s merge commit, so the next release PR would show as out of
+date. Syncing is now a release step. Also fixed a race where the `no-qa` label, added just
+after a PR opened, was missed by CI (#32).
+
+### 2026-12-13: Code review must be on the PR; README updated every release
+M4 merged without `/code-review`. The late review found three real bugs (#38). Changes
+(#39):
+- the PR template has a **Code review** section, and the owner doesn't merge a feature PR
+  with it empty;
+- every release PR must update `README.md` (`readme-updated` check);
+- the agent closes milestone issues after merging into `dev` (`Closes #N` only works on
+  `main`, so #30, #33 and #35 had stayed open);
+- decisions made in chat are written down as ADRs before the work they affect
+  ([ADR 5](adr/0005-no-macos-for-now.md), [ADR 6](adr/0006-fonts-come-from-the-os.md));
+- this changelog.
+
+### 2026-12-13: Real screenshots only
+The first README screenshot was of the development build, with a sunset the agent drew in
+code because it couldn't download a photo. It showed features the 0.2.0 release doesn't have,
+in a picture that wasn't real. The owner rejected it. Images in the README, docs and PRs are
+now real screenshots of the build they describe, even of an empty window (a `CLAUDE.md`
+rule), and [ADR 7](adr/0007-human-made-images.md) records the owner's stance: art stays
+human-made, so neither the project nor the app generates images.
+
+### 2026-12-13: No pushes to a PR the owner was told is ready
+The owner merged the M3b/M4 code tour (#37) a moment before the agent pushed an update to
+it, so the update missed the merge. Once a PR is reported ready, the agent doesn't push to
+it again without saying so in the same message ("PR #N changed, don't merge yet").

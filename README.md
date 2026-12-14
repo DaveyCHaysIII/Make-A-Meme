@@ -6,24 +6,60 @@ into Discord.
 
 No subscription, no accounts, no AI-generated images, no network.
 
-> **Status:** M0 (scaffold). See [`docs/SPEC.md`](docs/SPEC.md) for the plan and milestones.
+> **Status: in development.** The latest release is **0.2.0**: import, layers, the Move tool
+> and Scissors. The `dev` builds add the Brush, Eraser, colour adjustments and filters. Text
+> (M5), and copying or saving the finished meme (M6), are next. See
+> [`docs/SPEC.md`](docs/SPEC.md) for the plan.
+
+![MemeForge 0.2.0 as it opens: the tool bar, the Files panel, the empty canvas with "Drop images here", and the Layers panel](docs/screenshots/readme-0.2.png)
+
+*MemeForge 0.2.0, as it opens.*
+
+## How to use (0.2.0)
+
+Download the installer from [Releases](https://github.com/DaveyCHaysIII/memeforge/releases):
+the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
+
+1. **Open images** with **Ctrl+O**, or drag them onto the window. They appear in the
+   **Files** panel; the first one becomes the canvas.
+2. **Place a file** on the canvas by double-clicking it in Files. Each placement is a layer
+   in the **Layers** panel (drag rows to reorder, double-click a name to rename).
+3. **Move, scale and rotate** a layer with the **Move** tool (**V**): drag it, drag a corner
+   handle, or drag the round handle to rotate. Arrow keys nudge it.
+4. **Cut something out** with **Scissors** (**S**): click points around it and click the
+   first point to close the shape. What's inside stays; the rest is hidden, never deleted.
+   **Shift** adds another shape, **Alt** cuts a hole.
+5. **Change a layer** in the Properties panel: opacity and blend mode.
+6. **Ctrl+Z** undoes, **Ctrl+Y** redoes. **Ctrl+0** fits the canvas in the window; the mouse
+   wheel zooms and **Space**-drag pans.
+
+There is no way to save or copy the result yet: that's M6.
 
 ## Planned for the MVP
 
-- Files panel, layers, wheel zoom and pan
-- **Scissors**: click points around something; the inside is kept, the outside is hidden (non-destructive)
-- Brush and eraser
-- Color adjustments: saturation (black & white), hue, brightness, contrast
-- Meme text with outlines, top/bottom caption presets
-- Deep-fry, JPEG-ify and posterize filters
-- Paste with Ctrl+V; copy the finished meme with Ctrl+Shift+C
+- [x] Files panel, layers, wheel zoom and pan
+- [x] **Scissors**: click points around something; the inside is kept, the outside is hidden (non-destructive)
+- [x] Brush and eraser *(on `dev`)*
+- [x] Color adjustments: saturation (black & white), hue, brightness, contrast *(on `dev`)*
+- [x] Deep-fry, JPEG-ify and posterize filters *(on `dev`)*
+- [ ] Meme text with outlines, top/bottom caption presets
+- [ ] Paste with Ctrl+V; copy the finished meme with Ctrl+Shift+C; save PNG or JPEG
 
-## Built agentically
+## How this was built
 
-This project is built mostly by AI coding agents, under a human-owned process:
-feature branches → `dev` → `main`, where every feature must bring manual QA tasks and every
-release must have them all checked off. See [`docs/WORKFLOW.md`](docs/WORKFLOW.md) and
-[`CLAUDE.md`](CLAUDE.md).
+MemeForge is built mostly by AI coding agents (Claude Code), under a process the owner runs:
+feature branches → `dev` → `main`, where every feature must bring a manual QA checklist, every
+release must have it ticked off by a person on a real machine, and the owner reads the code
+every second milestone.
+
+- [`docs/BUILDING-WITH-AGENTS.md`](docs/BUILDING-WITH-AGENTS.md): who does what, what the
+  process caught, and a changelog of how the process changed.
+- [`docs/WORKFLOW.md`](docs/WORKFLOW.md) and [`CLAUDE.md`](CLAUDE.md): the rules, and the CI
+  gates that enforce them.
+- An example milestone: [M3b, Brush and Eraser](https://github.com/DaveyCHaysIII/memeforge/pull/34),
+  its [QA checklist](qa/pending/m3b-brush-eraser.md), and the
+  [code tour](docs/tours/m3b-m4.md) the owner reviewed it with.
+- Finished QA in [`qa/done/`](qa/done/), decisions in [`docs/adr/`](docs/adr/).
 
 ## Development
 

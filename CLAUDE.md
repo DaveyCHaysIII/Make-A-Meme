@@ -56,7 +56,25 @@ Before opening a PR, all of these must pass: lint, typecheck, test, e2e, clippy.
   the Linux build and all automated checks do. Docs- or CI-only PRs use the `no-qa` label instead.
 - **Never tick a QA box (`- [x]`), and never move a QA file to `qa/done/` unless the owner
   says they have ticked it.** QA is a person checking a real build; automated tests are not QA.
-- Run `/code-review` on your PR and fix what it finds before asking for merge.
+- Run `/code-review` on your PR and fix what it finds before asking for merge. Fill in the
+  PR's "Code review" section with each finding and its outcome; the owner won't merge
+  without it.
+- **Once you've told the owner a PR is ready, don't push to it again without saying so in the
+  same message** ("PR #N changed, don't merge yet").
+- **After a PR merges into `dev`, close its milestone issue** (and issues it fixes):
+  `Closes #N` only works on `main`.
+- **Every release PR (dev → main) updates `README.md`**: status, what's new, and a screenshot
+  if the UI changed. The `readme-updated` check enforces it (README changed since the last release and
+  names the new version).
+- **Images in the README, docs and PRs are real screenshots of the app** (the release they
+  describe, or the PR's own build), even if that means an empty canvas. Never generated,
+  drawn or edited pictures, and never a screenshot showing features the release doesn't
+  have. Test fixtures (gradients, rings) are test data and stay in tests. Never create, draw
+  or fetch AI-generated images for the project, and add no feature that generates imagery
+  without the owner's decision (docs/adr/0007).
+- **Decisions made in chat get written down** before the work they affect: an ADR in
+  `docs/adr/` for lasting choices, the milestone issue for feature details. Process changes
+  also get an entry in `docs/BUILDING-WITH-AGENTS.md`.
 - One milestone per PR. Link the milestone issue in the PR description.
 - **After every second milestone merges, write a code tour for the owner** (`docs/tours/` plus
   a `qa/pending/code-review-*.md` checklist) before the next release. See docs/WORKFLOW.md,

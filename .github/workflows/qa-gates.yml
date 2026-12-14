@@ -1,8 +1,10 @@
 name: QA gates
 
 # Gate 1 (feature -> dev): the PR must bring QA tasks.
-# Gate 2 (dev -> main):    the PR must come from dev, every QA task must be checked, and
-#                           the version must not be released yet (bump it on dev first).
+# Gate 2 (dev -> main):    the PR must come from dev, every QA task must be checked, the
+#                           version must not be released yet (bump it on dev first), and
+#                           README.md must have changed since the last release and name
+#                           the new version.
 # See docs/WORKFLOW.md.
 
 on:
@@ -97,3 +99,40 @@ jobs:
             exit 1
           fi
           echo "## Version: v$version is new" >> "$GITHUB_STEP_SUMMARY"
+
+  readme-updated:
+    name: readme-updated
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: README.md changed since the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Every release updates the README: status, what's new, and the screenshot if the
+          # UI changed (docs/WORKFLOW.md, "Releasing").
+          if ! tag="$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>&1)"; then
+            if grep -q "HTTP 404" <<<"$tag"; then
+              echo "## README: first release, nothing to compare with" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error::Couldn't find the last release: $tag"
+            exit 1
+          fi
+          git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"
+          if git diff --quiet "$tag" HEAD -- README.md; then
+            echo "::error::README.md hasn't changed since $tag. Update it on dev (status, what's new, screenshot if the UI changed); this PR re-checks when dev changes."
+            exit 1
+          fi
+          # Changed is not enough: an unrelated README edit since the last release would pass.
+          # The status line must name the version being released.
+          version="$(node -p "require('./package.json').version")"
+          if ! grep -qF "$version" README.md; then
+            echo "::error::README.md doesn't mention $version. Update its status line (and what's new) for this release on dev."
+            exit 1
+          fi
+          echo "## README: updated since $tag and mentions $version" >> "$GITHUB_STEP_SUMMARY"
