@@ -32,7 +32,7 @@ Open a large photo (4000 px or more on a side if you have one) and a smaller sti
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: <distro and version, X11 or Wayland, GPU>
+Tested on: EndeavourOS (rolling), KDE Plasma on Wayland, `.AppImage` from dev-c8cda50; no WebKit workaround needed
 
-- [ ] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows
-- [ ] Alt-drag with the Eraser restores erased pixels instead of moving the window → if your desktop moves the window on Alt-drag, note it here (many Linux desktops use Alt-drag to move windows; it can usually be changed in the window manager settings)
+- [x] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows
+- [x] Alt-drag with the Eraser restores erased pixels instead of moving the window → if your desktop moves the window on Alt-drag, note it here: KDE Plasma did not move the window (many Linux desktops use Alt-drag to move windows; it can usually be changed in the window manager settings)
