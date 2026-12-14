@@ -2,6 +2,7 @@ import { TOOLS, type Editor } from "../app/editor";
 import { MAX_FEATHER } from "../model/cutout";
 import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, type BrushSettings } from "../app/painting";
 import { Icon } from "./icons";
+import { ValueField } from "./ValueField";
 
 export function Toolbar({ editor }: { editor: Editor }) {
   const layer = editor.selectedLayer;
@@ -49,6 +50,12 @@ export function Toolbar({ editor }: { editor: Editor }) {
           </>
         )}
       </div>
+      {editor.altHeld && (editor.tool === "brush" || editor.tool === "eraser") && (
+        // Hangs below the tool bar while Alt is held, so it never pushes the options around.
+        <span class="alt-hint" role="status" data-testid="alt-hint">
+          {editor.tool === "eraser" ? "Restoring" : "Pick colour"}
+        </span>
+      )}
     </header>
   );
 }
@@ -111,54 +118,80 @@ function ColorField({ editor }: { editor: Editor }) {
 function BrushOptions({ editor, eraser }: { editor: Editor; eraser: boolean }) {
   const settings = eraser ? editor.eraserSettings : editor.brushSettings;
   const set = (patch: Partial<BrushSettings>) => (eraser ? editor.setEraserSettings(patch) : editor.setBrushSettings(patch));
-  const percent = (v: number) => `${Math.round(v * 100)}%`;
+  const percent = (v: number) => `${v}%`;
   return (
     <>
-      {eraser && (
-        <span class="muted" title="Hold Alt and drag to bring erased pixels back">
-          Alt: restore
-        </span>
-      )}
       {!eraser && <ColorField editor={editor} />}
-      <label class="opt-field brush-field" title="Diameter in canvas pixels ( [ and ] )">
-        <span>Size</span>
-        <input
-          type="range"
-          min={MIN_BRUSH_SIZE}
-          max={MAX_BRUSH_SIZE}
-          step="1"
-          value={settings.size}
-          data-testid="brush-size"
-          onInput={(e) => set({ size: Number(e.currentTarget.value) })}
-        />
-        <output data-testid="brush-size-value">{settings.size}px</output>
-      </label>
-      <label class="opt-field brush-field" title="Hardness: a hard or soft edge">
-        <span>Hard</span>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          step="1"
-          value={Math.round(settings.hardness * 100)}
-          data-testid="brush-hardness"
-          onInput={(e) => set({ hardness: Number(e.currentTarget.value) / 100 })}
-        />
-        <output data-testid="brush-hardness-value">{percent(settings.hardness)}</output>
-      </label>
-      <label class="opt-field brush-field" title={eraser ? "How much one stroke erases" : "How strongly one stroke covers"}>
-        <span>{eraser ? "Strength" : "Opacity"}</span>
-        <input
-          type="range"
-          min="1"
-          max="100"
-          step="1"
-          value={Math.round(settings.opacity * 100)}
-          data-testid="brush-opacity"
-          onInput={(e) => set({ opacity: Number(e.currentTarget.value) / 100 })}
-        />
-        <output data-testid="brush-opacity-value">{percent(settings.opacity)}</output>
-      </label>
+      <BrushField
+        label="Size"
+        title="Diameter in canvas pixels ( [ and ] )"
+        name="brush-size"
+        min={MIN_BRUSH_SIZE}
+        max={MAX_BRUSH_SIZE}
+        value={settings.size}
+        format={(v) => `${v}px`}
+        set={(v) => set({ size: v })}
+      />
+      <BrushField
+        label="Hard"
+        title="Hardness: a hard or soft edge"
+        name="brush-hardness"
+        min={0}
+        max={100}
+        value={Math.round(settings.hardness * 100)}
+        format={percent}
+        set={(v) => set({ hardness: v / 100 })}
+      />
+      <BrushField
+        label={eraser ? "Strength" : "Opacity"}
+        title={eraser ? "How much one stroke erases (hold Alt and drag to bring erased pixels back)" : "How strongly one stroke covers"}
+        name="brush-opacity"
+        min={1}
+        max={100}
+        value={Math.round(settings.opacity * 100)}
+        format={percent}
+        set={(v) => set({ opacity: v / 100 })}
+      />
     </>
+  );
+}
+
+interface BrushFieldProps {
+  label: string;
+  title: string;
+  /** Test ids: `${name}` for the slider, `${name}-value` for the number. */
+  name: string;
+  min: number;
+  max: number;
+  value: number;
+  format: (v: number) => string;
+  set: (v: number) => void;
+}
+
+/** A brush option: a slider, and a number that can be clicked to type a value. */
+function BrushField(p: BrushFieldProps) {
+  return (
+    <label class="opt-field brush-field" title={p.title}>
+      <span>{p.label}</span>
+      <input
+        type="range"
+        min={p.min}
+        max={p.max}
+        step="1"
+        value={p.value}
+        data-testid={p.name}
+        onInput={(e) => p.set(Number(e.currentTarget.value))}
+      />
+      <ValueField
+        value={p.value}
+        min={p.min}
+        max={p.max}
+        format={p.format}
+        testid={`${p.name}-value`}
+        onPreview={p.set}
+        onCommit={p.set}
+        onCancel={p.set}
+      />
+    </label>
   );
 }

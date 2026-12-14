@@ -15,6 +15,7 @@ import {
 import { BLEND_MODES, type BlendMode, type Layer, type LayerPatch } from "../model/document";
 import { onNativeFileHover } from "../platform/drop";
 import { Icon } from "./icons";
+import { ValueField } from "./ValueField";
 import { hitTest, trackPointerDrag } from "./pointer-drag";
 
 export function LayersPanel({ editor }: { editor: Editor }) {
@@ -196,23 +197,18 @@ function Properties({ editor }: { editor: Editor }) {
   return (
     <section class="properties" data-testid="properties">
       <h3>Properties</h3>
-      <label class="prop">
-        <span>Opacity</span>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          value={pct}
-          data-testid="opacity-slider"
-          // Each drag of the slider is its own undo step.
-          onPointerDown={() => editor.breakCoalescing()}
-          onInput={(e) => editor.previewLayer(layer.id, { opacity: Number(e.currentTarget.value) / 100 })}
-          onChange={(e) =>
-            editor.updateLayer(layer.id, { opacity: Number(e.currentTarget.value) / 100 }, "Change opacity", `opacity:${layer.id}`)
-          }
-        />
-        <output data-testid="opacity-value">{pct}%</output>
-      </label>
+      <Slider
+        editor={editor}
+        layer={layer}
+        name="opacity"
+        label="Opacity"
+        undoLabel="Change opacity"
+        min={0}
+        max={100}
+        value={pct}
+        format={(v) => `${v}%`}
+        patch={(v) => ({ opacity: v / 100 })}
+      />
       <label class="prop">
         <span>Blend</span>
         <select
@@ -248,13 +244,15 @@ interface SliderProps {
   max: number;
   value: number;
   disabled?: boolean;
+  /** The value typing "off" means, for sliders that can be off. */
+  off?: number;
   format: (v: number) => string;
   patch: (v: number) => LayerPatch;
 }
 
 /**
- * A slider that previews while dragged and commits one undo step per drag, like Opacity.
- * Arrow keys make one step per run of presses.
+ * A slider that previews while dragged and commits one undo step per drag. Arrow keys make
+ * one step per run of presses. The number beside it can be clicked to type a value.
  */
 function Slider(p: SliderProps) {
   return (
@@ -271,7 +269,22 @@ function Slider(p: SliderProps) {
         onInput={(e) => p.editor.previewLayer(p.layer.id, p.patch(Number(e.currentTarget.value)))}
         onChange={(e) => p.editor.updateLayer(p.layer.id, p.patch(Number(e.currentTarget.value)), p.undoLabel, `${p.name}:${p.layer.id}`)}
       />
-      <output data-testid={`${p.name}-value`}>{p.format(p.value)}</output>
+      <ValueField
+        value={p.value}
+        min={p.min}
+        max={p.max}
+        format={p.format}
+        off={p.off}
+        disabled={p.disabled}
+        testid={`${p.name}-value`}
+        onPreview={(v) => p.editor.previewLayer(p.layer.id, p.patch(v))}
+        onCancel={() => p.editor.cancelPreview()}
+        onCommit={(v) => {
+          // A typed value is its own undo step.
+          p.editor.breakCoalescing();
+          p.editor.updateLayer(p.layer.id, p.patch(v), p.undoLabel, `${p.name}:${p.layer.id}`);
+        }}
+      />
     </label>
   );
 }
@@ -344,7 +357,7 @@ function FilterControls({ editor, layer }: { editor: Editor; layer: Layer }) {
         </button>
       </div>
       <Slider {...common} name="deepfry" label="Fry" undoLabel="Change deep-fry" min={0} max={100} value={Math.round(f.deepFry * 100)} format={(v) => `${v}%`} patch={(v) => set({ deepFry: v / 100 })} />
-      <Slider {...common} name="jpeg" label="JPEG" undoLabel="Needs more JPEG" min={0} max={100} value={Math.round(f.jpeg * 100)} format={(v) => (v === 0 ? "Off" : `${v}%`)} patch={(v) => set({ jpeg: v / 100 })} />
+      <Slider {...common} name="jpeg" label="JPEG" undoLabel="Needs more JPEG" min={0} max={100} value={Math.round(f.jpeg * 100)} off={0} format={(v) => (v === 0 ? "Off" : `${v}%`)} patch={(v) => set({ jpeg: v / 100 })} />
       <Slider
         {...common}
         name="posterize"
@@ -353,6 +366,7 @@ function FilterControls({ editor, layer }: { editor: Editor; layer: Layer }) {
         min={POSTERIZE_MIN - 1}
         max={POSTERIZE_MAX}
         value={f.posterize >= POSTERIZE_MIN ? f.posterize : POSTERIZE_MIN - 1}
+        off={POSTERIZE_MIN - 1}
         format={(v) => (v < POSTERIZE_MIN ? "Off" : `${v}`)}
         patch={(v) => set({ posterize: v < POSTERIZE_MIN ? 0 : v })}
       />
