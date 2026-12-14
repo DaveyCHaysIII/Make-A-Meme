@@ -1,4 +1,4 @@
-# QA: UI polish: type exact values, Alt hint  (PR #<number>)
+# QA: UI polish: type exact values, Alt hint  (PR #43)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
