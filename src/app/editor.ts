@@ -122,6 +122,7 @@ export class Editor {
   private _brushSettings: BrushSettings = { size: 30, hardness: 0.8, opacity: 1 };
   private _eraserSettings: BrushSettings = { size: 40, hardness: 0.5, opacity: 1 };
   private _color: readonly [number, number, number] = [255, 255, 255];
+  private _altHeld = false;
 
   constructor() {
     this.canvas = document.createElement("canvas");
@@ -553,6 +554,17 @@ export class Editor {
   }
 
   // ---- brush, eraser and eyedropper ---------------------------------------------------
+
+  /** True while Alt is held: the Brush picks colours and the Eraser restores. */
+  get altHeld(): boolean {
+    return this._altHeld;
+  }
+
+  setAltHeld(held: boolean): void {
+    if (held === this._altHeld) return;
+    this._altHeld = held;
+    this.emit();
+  }
 
   get brushSettings(): BrushSettings {
     return this._brushSettings;
