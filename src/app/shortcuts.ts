@@ -29,7 +29,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
 
 export function attachShortcuts(editor: Editor, isDragging: () => boolean): () => void {
   // Alt changes what the Brush and Eraser do; the tool bar says so while it is held.
-  const trackAlt = (e: KeyboardEvent | PointerEvent) => editor.setAltHeld(e.altKey);
+  // AltGr (typing @ or € on many layouts) reports Alt too: it isn't the Alt the tools use.
+  const trackAlt = (e: KeyboardEvent | PointerEvent) => editor.setAltHeld(e.altKey && !e.getModifierState("AltGraph"));
   const altUp = (e: KeyboardEvent) => {
     if (e.key === "Alt") editor.setAltHeld(false);
     else trackAlt(e);

@@ -68,6 +68,24 @@ test.describe("typing a value beside a slider", () => {
     expect(await api.undoDepth()).toBe(depth);
   });
 
+  test("opening a value and leaving it unchanged is not an undo step", async ({ page }) => {
+    const api = hooks(page);
+    const depth = await api.undoDepth();
+    await (await edit(page, "opacity")).press("Enter");
+    await (await edit(page, "hue")).fill("0°");
+    await page.getByTestId("hue-value-input").blur();
+    const input = await edit(page, "contrast");
+    await input.press("ArrowUp");
+    await input.press("ArrowDown");
+    await input.press("Enter");
+    expect(await api.undoDepth()).toBe(depth);
+    // Typed text, then Escape: nothing changes either.
+    await (await edit(page, "opacity")).fill("20");
+    await page.getByTestId("opacity-value-input").press("Escape");
+    await expect(page.getByTestId("opacity-value")).toHaveText("100%");
+    expect(await api.undoDepth()).toBe(depth);
+  });
+
   test("arrows step the value and Enter applies it", async ({ page }) => {
     const input = await edit(page, "contrast");
     await input.press("Shift+ArrowUp");
@@ -88,6 +106,9 @@ test.describe("typing a value beside a slider", () => {
     await page.getByTestId("posterize-value-input").press("Enter");
     expect((await pic(page)).filters?.posterize).toBe(6);
     await (await edit(page, "posterize")).fill("off");
+    await page.getByTestId("posterize-value-input").press("Enter");
+    // An Off value opens as "off", not as the slider's off position.
+    await expect(await edit(page, "posterize")).toHaveValue("off");
     await page.getByTestId("posterize-value-input").press("Enter");
     await expect(page.getByTestId("posterize-value")).toHaveText("Off");
     await (await edit(page, "jpeg")).fill("30");

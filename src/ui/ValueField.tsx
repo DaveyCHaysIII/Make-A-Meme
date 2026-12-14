@@ -43,14 +43,18 @@ export function ValueField(p: ValueFieldProps) {
   const start = useRef(p.value);
   // Enter applies, then the input goes away and may also report a blur: apply once.
   const done = useRef(false);
+  // Whether ↑ / ↓ showed a value that is not applied yet.
+  const previewed = useRef(false);
 
   const finish = (apply: boolean) => {
     if (done.current || draft === null) return;
     done.current = true;
     const v = parseValue(draft, p.off);
     setDraft(null);
-    if (apply && v !== undefined) p.onCommit(clampValue(v, p.min, p.max));
-    else p.onCancel(start.current);
+    const next = v === undefined ? undefined : clampValue(v, p.min, p.max);
+    // Leaving the value as it was is not an edit: no undo step.
+    if (apply && next !== undefined && next !== start.current) p.onCommit(next);
+    else if (previewed.current || !apply || next === undefined) p.onCancel(start.current);
   };
 
   if (draft === null) {
@@ -65,7 +69,8 @@ export function ValueField(p: ValueFieldProps) {
           e.preventDefault();
           start.current = p.value;
           done.current = false;
-          setDraft(String(p.value));
+          previewed.current = false;
+          setDraft(p.off !== undefined && p.value === p.off ? "off" : String(p.value));
         }}
       >
         {p.format(p.value)}
@@ -102,6 +107,7 @@ export function ValueField(p: ValueFieldProps) {
           const step = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1);
           const v = clampValue((parseValue(draft, p.off) ?? start.current) + step, p.min, p.max);
           setDraft(String(v));
+          previewed.current = true;
           p.onPreview(v);
         }
       }}
