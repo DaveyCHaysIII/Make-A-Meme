@@ -14,7 +14,7 @@ No subscription, no accounts, no AI-generated images, no network.
 ![MemeForge with a photo of a snowflake on the canvas, the Files panel on the left, and the Layers panel on the right with its Properties: Opacity, Blend, the Adjust sliders and the Filters sliders](docs/screenshots/readme-0.3.webp)
 
 *MemeForge 0.3.0 with a photo loaded. Screenshot by the owner, taken on the last dev build
-before the version number changed, so the title bar says 0.2.0.*
+before the version number changed, so the title bar says 0.2.0. Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
 ## How to use (0.3.0)
 
@@ -43,7 +43,8 @@ the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
 
 ![The same snowflake, edited: a cut-out being adjusted with Scissors, green brush strokes, the hue shifted to -104°, saturation at 63%, and the fry and posterize filters on](docs/screenshots/readme-0.3-editing.webp)
 
-*Brush strokes, adjustments and filters on one layer, with the Scissors cut-out being edited.*
+*Brush strokes, adjustments and filters on one layer, with the Scissors cut-out being edited.
+Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), edited in MemeForge (cut out, painted on, colours and filters changed).*
 
 There is no way to save or copy the result yet: that's M6.
 
