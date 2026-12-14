@@ -26,10 +26,13 @@ test("tool keys work after a slider or checkbox in the Properties panel", async 
   await page.keyboard.press("b");
   await expect(pressed(page)).toHaveAttribute("data-testid", "tool-brush");
   await page.getByTestId("blend-select").focus();
-  await page.keyboard.press("v");
-  await expect(pressed(page)).toHaveAttribute("data-testid", "tool-move");
-  // The letter went to the shortcut, not to the dropdown's type-to-pick.
+  // S is also the first letter of Screen and Soft light: it goes to the shortcut only.
+  await page.keyboard.press("s");
+  await expect(pressed(page)).toHaveAttribute("data-testid", "tool-scissors");
   await expect(page.getByTestId("blend-select")).toHaveValue("normal");
+  // Letters that aren't tool keys still pick a blend mode by name.
+  await page.keyboard.press("m");
+  await expect(page.getByTestId("blend-select")).toHaveValue("multiply");
 });
 
 test("[ and ] change the brush size after the Size slider was used", async ({ page }) => {
@@ -70,4 +73,25 @@ test("clicking the canvas takes focus away from a panel control", async ({ page 
   await expect(page.getByTestId("hue-value")).toHaveText("+45°");
   await page.keyboard.press("e");
   await expect(pressed(page)).toHaveAttribute("data-testid", "tool-eraser");
+});
+
+test("clicking a layer row or a panel takes focus away from a slider", async ({ page }) => {
+  const hue = page.getByTestId("hue-slider");
+  await hue.focus();
+  await page.getByTestId("layer-row").first().click();
+  await expect(hue).not.toBeFocused();
+  // So Delete deletes the layer, and the arrows nudge it, again.
+  const api = hooks(page);
+  await page.keyboard.press("ArrowRight");
+  expect((await api.layer("pic"))?.transform.x).toBe(33);
+  await hue.focus();
+  await page.getByTestId("files-panel").click({ position: { x: 10, y: 200 } });
+  await expect(hue).not.toBeFocused();
+});
+
+test("Space pans with a slider focused", async ({ page }) => {
+  await page.getByTestId("hue-slider").focus();
+  await page.keyboard.down("Space");
+  await expect(page.getByTestId("viewport")).toHaveClass(/pan-ready/);
+  await page.keyboard.up("Space");
 });

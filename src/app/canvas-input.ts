@@ -26,8 +26,25 @@ export function isTyping(target: EventTarget | null): boolean {
   return el.tagName === "INPUT" && !NON_TEXT_INPUTS.has((el as HTMLInputElement).type);
 }
 
-/** Keys a focused slider, checkbox or dropdown uses itself (Delete and Backspace too, so a stray press never deletes the layer). */
+// Keys a focused slider, checkbox or dropdown uses itself. Delete and Backspace too, so a
+// stray press never deletes the layer.
 const CONTROL_KEYS = new Set([" ", "Enter", "Home", "End", "PageUp", "PageDown", "Delete", "Backspace"]);
+// A slider does nothing with Space or Enter: let them pan and close Scissors shapes.
+const SLIDER_FREE_KEYS = new Set([" ", "Enter"]);
+const FOCUSABLE = "input, select, textarea, button, label, a[href], [tabindex], [contenteditable]";
+
+/**
+ * A press on something that can't take focus (the canvas, a layer row, a panel's
+ * background) takes focus away from the control that has it, as browsers usually do. Some
+ * web views keep it, and the control would then keep swallowing keys such as Delete.
+ */
+export function releaseFocus(target: EventTarget | null): void {
+  const focused = document.activeElement;
+  if (!(focused instanceof HTMLElement) || focused === document.body) return;
+  if (target instanceof Node && focused.contains(target)) return;
+  if (target instanceof Element && target.closest(FOCUSABLE)) return;
+  focused.blur();
+}
 
 /**
  * True when the focused control uses this plain key itself: arrows, Space and the like on a
@@ -40,6 +57,7 @@ export function usesPlainKey(target: EventTarget | null, key: string): boolean {
   if (!el) return false;
   if (el.tagName === "BUTTON") return key === " " || key === "Enter";
   if (el.tagName !== "INPUT" && el.tagName !== "SELECT") return false;
+  if ((el as HTMLInputElement).type === "range" && SLIDER_FREE_KEYS.has(key)) return false;
   return key.startsWith("Arrow") || CONTROL_KEYS.has(key);
 }
 
@@ -75,10 +93,6 @@ export function attachCanvasInput(
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    // Working on the canvas ends work on a panel control: a slider or text box must not keep
-    // focus (and keys) because a tool called preventDefault, or the web view keeps it anyway.
-    const focused = document.activeElement;
-    if (focused instanceof HTMLElement && focused !== document.body && !area.contains(focused)) focused.blur();
     if (pan || toolPointer !== null) return;
     if (e.button === 1 || (e.button === 0 && spaceHeld)) {
       e.preventDefault();
@@ -165,6 +179,7 @@ export function attachCanvasInput(
   let clickedButton: EventTarget | null = null;
   const onWindowPointerDown = (e: PointerEvent) => {
     clickedButton = e.target instanceof Element ? e.target.closest("button") : null;
+    releaseFocus(e.target);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
