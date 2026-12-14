@@ -4,8 +4,8 @@ Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
 Tested on: Windows 10 Home, dev-74ef741
 
-Open a large colourful photo (4000 px or more on a side if you have one) and an image with
-transparency (a PNG with no background, or cut one out with Scissors). Select the photo layer.
+Open a large colourful photo (4000 px or more on a side if you have one) and a sticker with a
+transparent background (a cut-out PNG, or cut one out with Scissors). Select the photo layer.
 The new controls are in the Properties section of the Layers panel, under **Adjust** and
 **Filters**. Scroll the Properties section if it doesn't all fit.
 
@@ -19,7 +19,7 @@ The new controls are in the Properties section of the Layers panel, under **Adju
 - [x] Place the photo again from the Files panel → the new layer has no adjustments (they never change the file or its pixels)
 - [x] Click **Deep fry** → the photo looks deep-fried: oversaturated, harsh, orange-ish, grainy and blocky. The Fry slider shows 100% and JPEG 40%
 - [x] Drag the **JPEG** slider ("needs more JPEG") up to 100% → blocky JPEG artifacts get worse; the picture catches up a moment after you stop if the photo is big, and the app doesn't freeze meanwhile
-- [x] Put JPEG on the image with transparency (the PNG with no background) → the artifacts stay inside the image; its edges and the transparent area stay transparent (no black box)
+- [x] Put JPEG on the sticker with the transparent background → the artifacts stay inside the sticker; its edges and the transparent area stay transparent (no black box)
 - [x] Drag **Poster** → fewer, flatter colour bands as you go left; at the far left it says "Off"
 - [x] Click **Reset** next to Filters → all three filters turn off
 - [x] Paint a stroke on a layer, put JPEG on it, then paint another stroke → you see each stroke as you paint it (the layer shows without JPEG meanwhile); a moment after you let go the JPEG look comes back, including on the new paint
