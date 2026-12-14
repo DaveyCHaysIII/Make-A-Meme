@@ -1,4 +1,4 @@
-# QA: tool keys and [ ] keep working after using a slider  (PR #<number>)
+# QA: tool keys and [ ] keep working after using a slider  (PR #47)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
