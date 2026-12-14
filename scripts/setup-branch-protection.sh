@@ -23,7 +23,7 @@ JSON
 }
 
 protect dev "\"qa-attached\",$common"
-protect main "\"source-is-dev\",\"qa-complete\",\"version-is-new\",$common"
+protect main "\"source-is-dev\",\"qa-complete\",\"version-is-new\",\"readme-updated\",$common"
 
 gh label create no-qa --repo "$repo" --color cccccc \
   --description "Changes nothing a person could test (docs, CI); skips the qa-attached gate" 2>/dev/null || true

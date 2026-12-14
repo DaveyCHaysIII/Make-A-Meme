@@ -26,7 +26,6 @@ import {
 import { findLayer, type Layer, type LayerId } from "../model/document";
 import { apply, invert, layerToDoc } from "../model/transform";
 import { docToScreen, screenToDoc } from "../render/view";
-import { hitTestLayers } from "./transform-math";
 
 /** Screen distances, in CSS px. */
 export const CLOSE_RADIUS = 9;
@@ -104,7 +103,7 @@ export class ScissorsTool {
     if (this._draft && this._draft.layerId !== layer?.id) this.cancel();
 
     if (!layer) {
-      const hit = hitTestLayers(editor.doc, ...screenToDoc(editor.view, at[0], at[1]));
+      const hit = editor.hitTest(...screenToDoc(editor.view, at[0], at[1]));
       if (!hit) {
         editor.setMessage("Click a layer to cut it out");
         return;

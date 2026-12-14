@@ -4,21 +4,25 @@ For a guided route through the code, in reading order, see [`CODE-MAP.md`](CODE-
 
 ```
 src/
-  model/      Pure TS document: Document → Layer[] (ImageLayer | TextLayer | PaintLayer)
-              Layer = { transform, opacity, blendMode, visible, cutout? } (+ adjustments, filters later)
+  model/      Pure TS document: Document → Layer[] (ImageLayer | TextLayer later)
+              Layer = { transform, opacity, blendMode, visible, cutout?, maskId?, fileId?,
+              adjust?, filters? }. adjust.ts: colour adjustments and filters as plain data. A "Paint" layer is an ImageLayer whose image
+              starts transparent.
               cutout.ts: scissors polygons and their geometry
   commands/   Every change is a Command { do, undo }. The history stack lives here.
   render/     WebGL2 compositor: one full-canvas pass per layer; one fragment shader applies
-              transform, cut-out mask, opacity and blend mode (adjustments later). Viewport and
-              export share it. mask.ts draws cut-out masks. reference.ts and
-              mask-reference.ts are the CPU versions used by tests.
+              transform, cut-out mask, adjustments and filters, opacity and blend mode. Viewport and
+              export share it. mask.ts draws cut-out masks, brush.ts draws strokes.
+              reference.ts, mask-reference.ts and brush-reference.ts are the CPU versions
+              used by tests.
   tools/      Move, Scissors, Brush, Eraser, Text, Crop, Eyedropper. Pointer events in,
               commands out.
   ui/         Preact components: top tool bar, Files panel (left), Layers + properties
               (right), canvas with the transform overlay, status bar. They read Editor
               state and call Editor methods; they never touch pixels.
   app/        Editor (state + actions: history, files, selection, tool, view, preview),
-              canvas-input (wheel zoom, pan, routing drags to tools, drops), shortcuts.
+              painting (runs strokes, makes their undo steps), canvas-input (wheel zoom,
+              pan, routing drags to tools, drops), shortcuts.
   platform/   File, dialog and clipboard access. Browser APIs where they work in WebView2;
               Tauri calls added only when needed.
 src-tauri/    Rust: OS integration only.
@@ -38,9 +42,23 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
 - The document is immutable. A command returns a new document; unchanged layers keep their
   identity. The editor recomposites only when the document object changes, and image
   textures are uploaded once per image.
-- Pixel data (decoded images, later masks and paint) lives in an `ImageStore`
+- Pixel data (decoded images, painted pixels, eraser mask edits) lives in an `ImageStore`
   (`src/app/images.ts`) keyed by id, outside the document, so the document stays small and
-  cheap to copy. Commands that change pixels will store only the changed region for undo.
+  cheap to copy.
+- Painted pixels are `PaintImage`s (`src/render/paint-image.ts`): the GPU texture is the
+  working copy. The CPU copy is split into 256 px tiles; a stroke marks the tiles it touched
+  stale, and stale tiles are read back when needed (undo, crop, hit testing) or a few per
+  idle frame, so no stroke waits on a whole image coming back from the GPU. A stroke that
+  paints in place becomes a `pixelPatchCommand` holding only the rectangle it touched, from
+  before the stroke; undo and redo swap it with what the image holds. Undo steps carry a
+  `cost` in bytes, and the oldest are dropped once all of them pass 512 MB. Pixels are
+  copied (on the GPU) before they are first painted (a file's image, or one shared with
+  another layer), and that copy is a new image the stroke's command introduces, so it needs
+  no patch. History is linear, so whenever a document state is current, every patch after it
+  is reverted and every patch before it applied; that is what makes painting in place safe.
+- The Files list is outside the document too. Removing a file is a command that also
+  removes the layers placed from it (`layer.fileId`), and puts both back on undo. Once that
+  step falls off the undo stack, its `releasesOnDrop` frees the file's pixels.
 - Selection, the active tool and the view (zoom/pan) are editor state, not document state,
   so they are not undoable.
 - Continuous edits (a drag, a slider) show a **preview** document while in progress and
@@ -69,6 +87,33 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   big feather costs the same as a small one. The compositor caches one mask per layer and
   rebuilds it only when the cut-out object changes (the model is immutable), then multiplies
   the layer's coverage by it, inverted if the cut-out is.
+- Eraser mask edits are a 1-channel `PaintImage` per layer (`layer.maskId`), the size of
+  the layer. 128 leaves the cut-out as it is; the shader adds (value − 128) / 127 to the
+  cut-out mask and clamps, so erasing hides even uncut pixels and Alt-erasing can show
+  pixels the Scissors hid.
+- Brush strokes (`src/render/brush.ts`): each dab writes its coverage into an R8 stroke
+  buffer with MAX blending, so overlapping dabs never build up past the stroke's opacity;
+  then the image is redrawn as `base × (1 − a) + paint × a` where the new dabs landed,
+  from a copy of the image taken when the stroke began. Dabs are round in canvas pixels and
+  drawn in the layer's own pixels, so they follow the layer's scale and rotation.
+  `src/tools/stroke-path.ts` smooths the pointer path (quadratic curves through the
+  midpoints) and spaces dabs evenly along it.
+- Adjustments and filters (`src/render/adjust.ts`) never change a layer's pixels: the layer
+  shader applies them as it samples. It unpremultiplies, then applies in order deep-fry
+  sharpening (from the four neighbouring layer pixels), brightness, contrast, hue rotation,
+  saturation (0 for black & white), the rest of deep-fry (more contrast and saturation, a
+  warm cast, noise hashed from the layer pixel so it moves with the layer), and posterize,
+  then premultiplies again. The same steps are in TypeScript in the same file, for the CPU
+  reference. Layers with neither skip all of it.
+- JPEG-ify ("needs more JPEG", `src/app/jpeg.ts`) can't run in a shader: the layer's pixels
+  are read back asynchronously (into a pixel buffer, polled with a fence, so the main thread
+  doesn't stall), re-encoded as JPEG a few times at low quality in a worker (or on the main
+  thread where a worker can't draw), and the decoded result is cached per image and amount.
+  The shader takes its colour from that texture and its alpha from the layer, so transparent
+  edges stay clean. While a new amount encodes, the nearest finished one is shown; while the
+  layer is being painted, none, so the stroke is visible. Painted images carry a revision
+  number so the cache knows when to redo. A worker job that doesn't answer in 30 s restarts
+  the worker once, then encoding moves to the main thread.
 - `src/render/reference.ts` is a CPU implementation of the same math. Playwright tests
   render fixture documents on the GPU and compare them with it.
 - `ScreenRenderer` (`src/render/viewport.ts`) draws the result to the window over a

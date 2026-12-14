@@ -55,6 +55,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---- tool bar -------------------------------------------------------------------- */
 
 .toolbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -208,14 +209,27 @@ button, input, select { font: inherit; color: inherit; }
 
 .rename { flex: 1; min-width: 0; padding: 2px 4px; background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; }
 
-.properties { padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+.properties { padding: 10px 12px 12px; border-top: 1px solid var(--line); flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .properties h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 
 .prop { display: grid; grid-template-columns: 56px 1fr 40px; align-items: center; gap: 8px; margin-bottom: 8px; }
 .prop select { grid-column: 2 / 4; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
 .prop input[type="range"] { width: 100%; accent-color: var(--accent); }
-.prop output { text-align: right; color: var(--muted); }
+.prop output, .prop .value-btn { text-align: right; color: var(--muted); }
+/* The number beside a slider: reads like plain text, click to type a value. */
+.value-btn { padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: text; white-space: nowrap; text-underline-offset: 3px; }
+.value-btn:hover:not(:disabled) { text-decoration: underline dotted; color: var(--text); }
+.value-btn:disabled { opacity: 0.4; cursor: default; }
+.value-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 1px 3px; font: inherit; text-align: right; color: inherit; background: var(--bg); border: 1px solid var(--accent); border-radius: 3px; }
 .transform-readout { margin: 4px 0 0; font-size: 12px; }
+.prop-group { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.prop-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.prop-head h4 { flex: 1; margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.prop.check { grid-template-columns: auto 1fr; gap: 6px; }
+.prop input[type="range"]:disabled { opacity: 0.4; }
+.text-btn { padding: 2px 8px; font-size: 12px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.text-btn:hover:not(:disabled) { border-color: var(--accent); }
+.text-btn:disabled { opacity: 0.4; cursor: default; }
 
 /* ---- canvas ---------------------------------------------------------------------- */
 
@@ -310,11 +324,39 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 .opt-field output { min-width: 34px; color: var(--muted); }
 .opt-field:has(input:disabled) { opacity: 0.45; }
 .viewport.tool-scissors canvas { cursor: crosshair; }
+.viewport.tool-brush canvas, .viewport.tool-eraser canvas { cursor: none; }
+.viewport.tool-eyedropper canvas { cursor: crosshair; }
+.overlay .brush-outline { fill: none; stroke: #fff; stroke-width: 1; }
+.overlay .brush-outline-dark { fill: none; stroke: rgba(0, 0, 0, 0.6); stroke-width: 3; }
+.opt-field input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--border, #444); background: none; cursor: pointer; }
 
 /* Narrow windows: tool buttons go icon-only (their tooltips keep the name and key), then
    the wordmark hides and the Feather slider shortens, so the Scissors options fit down to
    the 800 px minimum window width. With labels, the Scissors tool bar needs about 1250 px;
    the default window is 1280 px (src-tauri/tauri.conf.json), so labels show there. */
+.brush-field { gap: 4px; padding: 0 3px; }
+.brush-field input[type="range"] { width: 48px; }
+.brush-field output, .brush-field .value-btn { min-width: 30px; text-align: right; }
+.brush-field .value-input { width: 38px; }
+/* What Alt does, shown while it is held: hangs under the tool bar at the canvas's top right,
+   clear of the Layers panel. */
+.alt-hint {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: calc(var(--layers-w) + 4px + 10px);
+  z-index: 5;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.shell.panels-hidden .alt-hint { right: 10px; }
 @media (max-width: 1259px) {
   .tool-label { display: none; }
   .tool { padding: 0 8px; }
@@ -322,6 +364,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 @media (max-width: 960px) {
   .brand { display: none; } /* the window title already names the app */
   .opt-field input[type="range"] { width: 64px; }
+  .brush-field input[type="range"] { width: 44px; }
   .toolbar { gap: 8px; }
 }
 .cut-badge { font-size: 12px; color: var(--muted); }

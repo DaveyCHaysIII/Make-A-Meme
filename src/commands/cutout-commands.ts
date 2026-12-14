@@ -8,16 +8,17 @@ import type { Command } from "./history";
  * moves on the canvas: the layer's centre shifts to the middle of the kept part, and the
  * cut-out's points shift with it.
  */
-export function cropLayerCommand(id: LayerId, imageId: ImageId, rect: Rect, label = "Crop to cut-out"): Command {
+export function cropLayerCommand(id: LayerId, imageId: ImageId, rect: Rect, maskId?: ImageId, label = "Crop to cut-out"): Command {
   let before: Layer | undefined;
   return {
     label,
-    introduces: [imageId],
+    introduces: maskId ? [imageId, maskId] : [imageId],
     apply: (doc) => {
       const layer = findLayer(doc, id);
       if (!layer) throw new Error(`No layer ${id}`);
       before = layer;
-      return replaceLayer(doc, croppedLayer(layer, imageId, rect));
+      const cropped = croppedLayer(layer, imageId, rect);
+      return replaceLayer(doc, maskId ? { ...cropped, maskId } : cropped);
     },
     revert: (doc) => {
       if (!before) throw new Error("cropLayerCommand reverted before it was applied");

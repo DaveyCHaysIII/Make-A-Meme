@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { Cutout } from "../../../src/model/cutout";
-import type { LayerProps, RawImage, TestHooks } from "../../../src/app/test-hooks";
+import type { LayerProps, RawImage, StrokeReplay, TestHooks } from "../../../src/app/test-hooks";
 
 export type { RawImage };
 
@@ -59,7 +59,15 @@ export function hooks(page: Page) {
     view: () => call("view"),
     fileNames: () => call("fileNames"),
     undoDepth: () => call("undoDepth"),
+    undoLabel: () => call("undoLabel"),
     render: () => call("render"),
+    replayStroke: (stroke: StrokeReplay) => call("replayStroke", stroke),
+    paintPixels: (name: string, mask?: boolean) => call("paintPixels", name, mask),
+    brushColor: () => call("brushColor"),
+    selectLayer: (name: string | null) => call("selectLayer", name),
+    jpegSettled: () => call("jpegSettled"),
+    jpegPixels: (name: string) => call("jpegPixels", name),
+    jpegInWorker: () => call("jpegInWorker"),
   };
 }
 

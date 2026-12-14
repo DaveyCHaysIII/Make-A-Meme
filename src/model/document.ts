@@ -4,6 +4,7 @@
  * Pixel data is not stored here. An ImageLayer refers to its pixels by `imageId`;
  * the pixels live in an image store owned by the app (see src/app/images.ts).
  */
+import type { Adjustments, Filters } from "./adjust";
 import type { Cutout } from "./cutout";
 import type { Transform } from "./transform";
 
@@ -31,6 +32,17 @@ export interface ImageLayer extends LayerBase {
   readonly height: number;
   /** Scissors cut-out: hides part of the layer without changing its pixels. */
   readonly cutout?: Cutout;
+  /**
+   * Eraser edits to the mask: a 1-channel image the size of the layer, where 128 leaves
+   * the cut-out as it is, lower values hide and higher values show.
+   */
+  readonly maskId?: ImageId;
+  /** The Files panel entry this layer was placed from, if any. */
+  readonly fileId?: string;
+  /** Colour adjustments, applied as the layer is drawn. */
+  readonly adjust?: Adjustments;
+  /** Fun filters (deep-fry, JPEG-ify, posterize), applied as the layer is drawn. */
+  readonly filters?: Filters;
 }
 
 export type Layer = ImageLayer;

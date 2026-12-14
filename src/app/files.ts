@@ -48,6 +48,13 @@ export class FileLibrary {
     return file;
   }
 
+  /** Puts a removed file back at `index` (undo). */
+  insert(file: FileEntry, index: number): void {
+    if (this.get(file.id)) return;
+    const i = Math.max(0, Math.min(index, this.entries.length));
+    this.entries = [...this.entries.slice(0, i), file, ...this.entries.slice(i)];
+  }
+
   /** Stores a file's thumbnail. Returns false if the file is gone (removed meanwhile). */
   setThumb(id: string, thumbUrl: string): boolean {
     if (!this.get(id)) return false;

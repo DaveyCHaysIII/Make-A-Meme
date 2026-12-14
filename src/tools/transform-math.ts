@@ -3,7 +3,7 @@
  * All points are document coordinates unless named `local`.
  */
 import { isKept } from "../model/cutout";
-import type { Doc, Layer, LayerId } from "../model/document";
+import type { Doc, ImageId, Layer, LayerId } from "../model/document";
 import { apply, invert, layerToDoc, type Transform } from "../model/transform";
 
 export type ScaleHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -28,19 +28,29 @@ export function layerCorners(layer: Layer): [number, number][] {
   return [apply(m, 0, 0), apply(m, layer.width, 0), apply(m, layer.width, layer.height), apply(m, 0, layer.height)];
 }
 
-export function pointInLayer(layer: Layer, x: number, y: number): boolean {
+/**
+ * Reads a layer's eraser mask edit (0..255, 128 = no change) at a point in layer pixels,
+ * or undefined if it can't.
+ */
+export type MaskEditLookup = (maskId: ImageId, lx: number, ly: number) => number | undefined;
+
+export function pointInLayer(layer: Layer, x: number, y: number, maskEdit?: MaskEditLookup): boolean {
   if (layer.transform.scaleX === 0 || layer.transform.scaleY === 0) return false;
   const [lx, ly] = apply(invert(layerToDoc(layer.transform, layer.width, layer.height)), x, y);
   if (!(lx >= 0 && ly >= 0 && lx <= layer.width && ly <= layer.height)) return false;
-  // Parts hidden by a cut-out don't count.
-  return !layer.cutout || isKept(layer.cutout, lx, ly);
+  // Parts hidden by a cut-out or erased don't count. This matches the compositor's mask,
+  // with the cut-out's edge taken as hard.
+  let kept = !layer.cutout || isKept(layer.cutout, lx, ly) ? 1 : 0;
+  const edit = layer.maskId && maskEdit ? maskEdit(layer.maskId, lx, ly) : undefined;
+  if (edit !== undefined) kept = Math.min(1, Math.max(0, kept + (edit - 128) / 127));
+  return kept >= 0.5;
 }
 
-/** Topmost visible layer whose rectangle contains the point. */
-export function hitTestLayers(doc: Doc, x: number, y: number): LayerId | undefined {
+/** Topmost visible layer with a visible (not cut away or erased) pixel at the point. */
+export function hitTestLayers(doc: Doc, x: number, y: number, maskEdit?: MaskEditLookup): LayerId | undefined {
   for (let i = doc.layers.length - 1; i >= 0; i--) {
     const l = doc.layers[i]!;
-    if (l.visible && pointInLayer(l, x, y)) return l.id;
+    if (l.visible && pointInLayer(l, x, y, maskEdit)) return l.id;
   }
   return undefined;
 }

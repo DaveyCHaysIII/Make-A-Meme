@@ -1,6 +1,8 @@
 import { TOOLS, type Editor } from "../app/editor";
 import { MAX_FEATHER } from "../model/cutout";
+import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, type BrushSettings } from "../app/painting";
 import { Icon } from "./icons";
+import { ValueField } from "./ValueField";
 
 export function Toolbar({ editor }: { editor: Editor }) {
   const layer = editor.selectedLayer;
@@ -39,7 +41,21 @@ export function Toolbar({ editor }: { editor: Editor }) {
           </>
         )}
         {editor.tool === "scissors" && <ScissorsOptions editor={editor} />}
+        {editor.tool === "brush" && <BrushOptions editor={editor} eraser={false} />}
+        {editor.tool === "eraser" && <BrushOptions editor={editor} eraser={true} />}
+        {editor.tool === "eyedropper" && (
+          <>
+            <ColorField editor={editor} />
+            <span class="muted">Click the canvas to pick the brush colour</span>
+          </>
+        )}
       </div>
+      {editor.altHeld && (editor.tool === "brush" || editor.tool === "eraser") && (
+        // Hangs below the tool bar while Alt is held, so it never pushes the options around.
+        <span class="alt-hint" role="status" data-testid="alt-hint">
+          {editor.tool === "eraser" ? "Restoring" : "Pick colour"}
+        </span>
+      )}
     </header>
   );
 }
@@ -82,5 +98,100 @@ function ScissorsOptions({ editor }: { editor: Editor }) {
         Remove cut-out
       </button>
     </>
+  );
+}
+
+function ColorField({ editor }: { editor: Editor }) {
+  return (
+    <label class="opt-field" title="Brush colour (Alt-click the canvas to pick one)">
+      <span>Colour</span>
+      <input
+        type="color"
+        value={editor.brushColorHex}
+        data-testid="brush-color"
+        onInput={(e) => editor.setBrushColor(e.currentTarget.value)}
+      />
+    </label>
+  );
+}
+
+function BrushOptions({ editor, eraser }: { editor: Editor; eraser: boolean }) {
+  const settings = eraser ? editor.eraserSettings : editor.brushSettings;
+  const set = (patch: Partial<BrushSettings>) => (eraser ? editor.setEraserSettings(patch) : editor.setBrushSettings(patch));
+  const percent = (v: number) => `${v}%`;
+  return (
+    <>
+      {!eraser && <ColorField editor={editor} />}
+      <BrushField
+        label="Size"
+        title="Diameter in canvas pixels ( [ and ] )"
+        name="brush-size"
+        min={MIN_BRUSH_SIZE}
+        max={MAX_BRUSH_SIZE}
+        value={settings.size}
+        format={(v) => `${v}px`}
+        set={(v) => set({ size: v })}
+      />
+      <BrushField
+        label="Hard"
+        title="Hardness: a hard or soft edge"
+        name="brush-hardness"
+        min={0}
+        max={100}
+        value={Math.round(settings.hardness * 100)}
+        format={percent}
+        set={(v) => set({ hardness: v / 100 })}
+      />
+      <BrushField
+        label={eraser ? "Strength" : "Opacity"}
+        title={eraser ? "How much one stroke erases (hold Alt and drag to bring erased pixels back)" : "How strongly one stroke covers"}
+        name="brush-opacity"
+        min={1}
+        max={100}
+        value={Math.round(settings.opacity * 100)}
+        format={percent}
+        set={(v) => set({ opacity: v / 100 })}
+      />
+    </>
+  );
+}
+
+interface BrushFieldProps {
+  label: string;
+  title: string;
+  /** Test ids: `${name}` for the slider, `${name}-value` for the number. */
+  name: string;
+  min: number;
+  max: number;
+  value: number;
+  format: (v: number) => string;
+  set: (v: number) => void;
+}
+
+/** A brush option: a slider, and a number that can be clicked to type a value. */
+function BrushField(p: BrushFieldProps) {
+  return (
+    <label class="opt-field brush-field" title={p.title}>
+      <span>{p.label}</span>
+      <input
+        type="range"
+        min={p.min}
+        max={p.max}
+        step="1"
+        value={p.value}
+        data-testid={p.name}
+        onInput={(e) => p.set(Number(e.currentTarget.value))}
+      />
+      <ValueField
+        value={p.value}
+        min={p.min}
+        max={p.max}
+        format={p.format}
+        testid={`${p.name}-value`}
+        onPreview={p.set}
+        onCommit={p.set}
+        onCancel={p.set}
+      />
+    </label>
   );
 }

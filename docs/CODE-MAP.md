@@ -91,6 +91,10 @@ in the *layer's* own pixel coordinates, so the cut-out moves and rotates with th
 `newCutout`, `addRegion`, `movePoint`, `insertPoint` and `isKept`. You can skim `winding` and
 `simplify`, which are classic geometry algorithms.
 
+Last, **[`adjust.ts`](../src/model/adjust.ts)**: a layer's colour adjustments (brightness,
+contrast, saturation, hue, black & white) and filters (deep-fry, JPEG, posterize) are just
+numbers on the layer. They never touch its pixels; the renderer applies them as it draws.
+
 **Tests to read alongside:** `tests/unit/transform.test.ts` and `tests/unit/cutout.test.ts`
 show each function with small examples.
 
@@ -114,7 +118,11 @@ Then **[`layer-commands.ts`](../src/commands/layer-commands.ts)**. Look at
 properties it changes, and `revert` puts them back. Most commands follow this pattern.
 **[`cutout-commands.ts`](../src/commands/cutout-commands.ts)** has "Crop to cut-out": it
 swaps in a cropped image, then moves the layer's centre and cut-out points so nothing
-visibly shifts.
+visibly shifts. **[`paint-commands.ts`](../src/commands/paint-commands.ts)** is the one place
+where a command writes pixels: `pixelPatchCommand` keeps the rectangle a brush stroke
+touched, before and after, and writes one or the other on undo and redo.
+**[`file-commands.ts`](../src/commands/file-commands.ts)** removes a file from the Files
+panel together with the layers placed from it, as one step.
 
 **Tests:** `tests/unit/commands.test.ts`.
 
@@ -141,7 +149,11 @@ Backspace, Escape) and `close()`. `close()` builds the new cut-out (replace, add
 or subtract with Alt) and commits it with `editor.updateLayer`. The second half handles
 editing an existing cut-out: dragging a point, or adding one on an edge.
 
-**Tests:** `tests/unit/transform-math.test.ts`. For Scissors, the readable tests are the
+**[`brush-tool.ts`](../src/tools/brush-tool.ts)** serves the Brush, Eraser and Eyedropper.
+It feeds pointer positions to **[`stroke-path.ts`](../src/tools/stroke-path.ts)**, which
+smooths the path and spaces dabs evenly along it, and hands the dabs to the editor.
+
+**Tests:** `tests/unit/transform-math.test.ts` and `brush.test.ts`. For Scissors, the readable tests are the
 Playwright ones in `tests/e2e/scissors.spec.ts`. Each test is a script of clicks and what
 should happen.
 
@@ -178,6 +190,12 @@ read it top to bottom; use its sections:
   only recomposites when the document object actually changed.
 
 The rest of the folder:
+- [`painting.ts`](../src/app/painting.ts): runs a brush or eraser stroke. It decides which
+  pixels to paint (copying a file's image first, so the file never changes), drives the GPU
+  brush, and turns the finished stroke into one undo step.
+- [`jpeg.ts`](../src/app/jpeg.ts) with [`jpeg-encode.ts`](../src/app/jpeg-encode.ts) and
+  [`jpeg-worker.ts`](../src/app/jpeg-worker.ts): "needs more JPEG". It re-encodes a layer's
+  pixels as a bad JPEG in a background worker and keeps the result for the renderer.
 - [`canvas-input.ts`](../src/app/canvas-input.ts): mouse wheel zoom, panning with Space or
   middle-drag, sending drags to the active tool, and files dropped on the canvas.
 - [`shortcuts.ts`](../src/app/shortcuts.ts): every keyboard shortcut, in one place (a single key handler).
@@ -201,14 +219,20 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
   each time ("ping-pong"). The main shader, `LAYER_FS` near the top, does this per pixel:
   find where this canvas pixel lands in the layer (inverse transform), sample the layer,
   multiply by the cut-out mask and the opacity, then blend.
+- **[`adjust.ts`](../src/render/adjust.ts)**: the colour adjustments and filters, again once
+  in TypeScript (`adjustPixel`) and once in GLSL (`ADJUST_GLSL`), step for step.
 - **[`blend.ts`](../src/render/blend.ts)**: the blend modes (normal, multiply, screen,
   overlay). The same formulas appear twice, once in TypeScript and once in GLSL, so tests
   can check one against the other.
 - **[`mask.ts`](../src/render/mask.ts)** turns a cut-out's polygons into a grayscale mask
   image on the GPU, then blurs it for feathering. [`mask-plan.ts`](../src/render/mask-plan.ts)
   works out the sizes beforehand.
-- **[`reference.ts`](../src/render/reference.ts)** and
-  **[`mask-reference.ts`](../src/render/mask-reference.ts)**: slow CPU versions of the same
+- **[`brush.ts`](../src/render/brush.ts)** paints strokes into a layer's pixels on the GPU;
+  [`paint-image.ts`](../src/render/paint-image.ts) is the CPU copy of those pixels, which
+  undo reads from.
+- **[`reference.ts`](../src/render/reference.ts)**,
+  **[`mask-reference.ts`](../src/render/mask-reference.ts)** and
+  **[`brush-reference.ts`](../src/render/brush-reference.ts)**: slow CPU versions of the same
   math in plain TypeScript. **These are the best way in.** They do exactly what the shaders
   do, in loops you can read, and the tests compare GPU output to them.
 - [`viewport.ts`](../src/render/viewport.ts) draws the result on screen over the
@@ -216,7 +240,7 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
   [`gl.ts`](../src/render/gl.ts) holds WebGL helpers.
 
 **Tests:** `tests/unit/blend.test.ts`, then `tests/e2e/compositor.spec.ts` and
-`mask.spec.ts`, which compare GPU and CPU results pixel by pixel.
+`mask.spec.ts`, `brush.spec.ts` and `adjust.spec.ts`, which compare GPU and CPU results pixel by pixel.
 
 ### 7. Platform and Rust
 

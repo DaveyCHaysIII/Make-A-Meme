@@ -12,3 +12,16 @@ describe("FileLibrary.remove", () => {
     expect(lib.remove(a.id)).toBeUndefined();
   });
 });
+
+describe("FileLibrary.insert", () => {
+  it("puts a removed entry back where it was, once", () => {
+    const lib = new FileLibrary();
+    lib.add({ name: "a", imageId: "img-a", width: 1, height: 1 });
+    const b = lib.add({ name: "b", imageId: "img-b", width: 1, height: 1 });
+    lib.add({ name: "c", imageId: "img-c", width: 1, height: 1 });
+    lib.remove(b.id);
+    lib.insert(b, 1);
+    lib.insert(b, 0);
+    expect(lib.list.map((f) => f.name)).toEqual(["a", "b", "c"]);
+  });
+});

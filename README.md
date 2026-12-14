@@ -6,24 +6,73 @@ into Discord.
 
 No subscription, no accounts, no AI-generated images, no network.
 
-> **Status:** M0 (scaffold). See [`docs/SPEC.md`](docs/SPEC.md) for the plan and milestones.
+> **Status: in development.** The latest release is **0.3.0**: import, layers, Move and
+> Scissors, plus the Brush, Eraser and Eyedropper, colour adjustments, and the deep-fry,
+> JPEG-ify and posterize filters. Text (M5), and copying or saving the finished meme (M6),
+> are next. See [`docs/SPEC.md`](docs/SPEC.md) for the plan.
+
+![MemeForge with a photo of a snowflake on the canvas, the Files panel on the left, and the Layers panel on the right with its Properties: Opacity, Blend, the Adjust sliders and the Filters sliders](docs/screenshots/readme-0.3.webp)
+
+*MemeForge 0.3.0 with a photo loaded. Screenshot by the owner, taken on the last dev build
+before the version number changed, so the title bar says 0.2.0. Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
+
+## How to use (0.3.0)
+
+Download the installer from [Releases](https://github.com/DaveyCHaysIII/memeforge/releases):
+the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
+
+1. **Open images** with **Ctrl+O**, or drag them onto the window. They appear in the
+   **Files** panel; the first one becomes the canvas.
+2. **Place a file** on the canvas by double-clicking it in Files. Each placement is a layer
+   in the **Layers** panel (drag rows to reorder, double-click a name to rename).
+3. **Move, scale and rotate** a layer with the **Move** tool (**V**): drag it, drag a corner
+   handle, or drag the round handle to rotate. Arrow keys nudge it.
+4. **Cut something out** with **Scissors** (**S**): click points around it and click the
+   first point to close the shape. What's inside stays; the rest is hidden, never deleted.
+   **Shift** adds another shape, **Alt** cuts a hole.
+5. **Paint** with the **Brush** (**B**) and **erase** with the **Eraser** (**E**). **[** and
+   **]** change the size. The Eraser only hides pixels: hold **Alt** and drag to bring them
+   back. **Alt**-click with the Brush, or use the **Eyedropper** (**I**), to pick a colour
+   from the canvas.
+6. **Change a layer** in the Properties panel: opacity, blend mode, **Adjust** (brightness,
+   contrast, saturation, hue, black & white) and **Filters** (deep fry, JPEG, posterize).
+   **Deep fry** does it all in one click. Click any number next to a slider to type an exact
+   value.
+7. **Ctrl+Z** undoes, **Ctrl+Y** redoes. **Ctrl+0** fits the canvas in the window; the mouse
+   wheel zooms and **Space**-drag pans.
+
+![The same snowflake, edited: a cut-out being adjusted with Scissors, green brush strokes, the hue shifted to -104°, saturation at 63%, and the fry and posterize filters on](docs/screenshots/readme-0.3-editing.webp)
+
+*Brush strokes, adjustments and filters on one layer, with the Scissors cut-out being edited.
+Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), edited in MemeForge (cut out, painted on, colours and filters changed).*
+
+There is no way to save or copy the result yet: that's M6.
 
 ## Planned for the MVP
 
-- Files panel, layers, wheel zoom and pan
-- **Scissors**: click points around something; the inside is kept, the outside is hidden (non-destructive)
-- Brush and eraser
-- Color adjustments: saturation (black & white), hue, brightness, contrast
-- Meme text with outlines, top/bottom caption presets
-- Deep-fry, JPEG-ify and posterize filters
-- Paste with Ctrl+V; copy the finished meme with Ctrl+Shift+C
+- [x] Files panel, layers, wheel zoom and pan
+- [x] **Scissors**: click points around something; the inside is kept, the outside is hidden (non-destructive)
+- [x] Brush, eraser and eyedropper
+- [x] Color adjustments: saturation (black & white), hue, brightness, contrast
+- [x] Deep-fry, JPEG-ify and posterize filters
+- [ ] Meme text with outlines, top/bottom caption presets
+- [ ] Paste with Ctrl+V; copy the finished meme with Ctrl+Shift+C; save PNG or JPEG
 
-## Built agentically
+## How this was built
 
-This project is built mostly by AI coding agents, under a human-owned process:
-feature branches → `dev` → `main`, where every feature must bring manual QA tasks and every
-release must have them all checked off. See [`docs/WORKFLOW.md`](docs/WORKFLOW.md) and
-[`CLAUDE.md`](CLAUDE.md).
+MemeForge is built mostly by AI coding agents (Claude Code), under a process the owner runs:
+feature branches → `dev` → `main`, where every feature must bring a manual QA checklist, every
+release must have it ticked off by a person on a real machine, and the owner reads the code
+every second milestone.
+
+- [`docs/BUILDING-WITH-AGENTS.md`](docs/BUILDING-WITH-AGENTS.md): who does what, what the
+  process caught, and a changelog of how the process changed.
+- [`docs/WORKFLOW.md`](docs/WORKFLOW.md) and [`CLAUDE.md`](CLAUDE.md): the rules, and the CI
+  gates that enforce them.
+- An example milestone: [M3b, Brush and Eraser](https://github.com/DaveyCHaysIII/memeforge/pull/34),
+  its [QA checklist](qa/done/m3b-brush-eraser.md), and the
+  [code tour](docs/tours/m3b-m4.md) written for the owner's review.
+- Finished QA in [`qa/done/`](qa/done/), decisions in [`docs/adr/`](docs/adr/).
 
 ## Development
 

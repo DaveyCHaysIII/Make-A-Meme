@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Editor } from "../app/editor";
-import { BLEND_MODES, type BlendMode, type Layer } from "../model/document";
+import {
+  clampAdjustments,
+  clampFilters,
+  isNeutral,
+  hasFilters,
+  NEUTRAL_ADJUSTMENTS,
+  NO_FILTERS,
+  POSTERIZE_MAX,
+  POSTERIZE_MIN,
+  type Adjustments,
+  type Filters,
+} from "../model/adjust";
+import { BLEND_MODES, type BlendMode, type Layer, type LayerPatch } from "../model/document";
 import { onNativeFileHover } from "../platform/drop";
 import { Icon } from "./icons";
+import { ValueField } from "./ValueField";
 import { hitTest, trackPointerDrag } from "./pointer-drag";
 
 export function LayersPanel({ editor }: { editor: Editor }) {
@@ -109,7 +122,7 @@ function LayerRow({ editor, layer, selected, index, dropTarget, onDragRow }: Row
   // Enter, Escape and blur can all fire for one edit (removing the input blurs it).
   // Only the first one counts.
   const renameDone = useRef(true);
-  const thumb = editor.thumbFor(layer.imageId);
+  const thumb = editor.layerThumb(layer);
 
   const startRename = () => {
     renameDone.current = false;
@@ -184,23 +197,18 @@ function Properties({ editor }: { editor: Editor }) {
   return (
     <section class="properties" data-testid="properties">
       <h3>Properties</h3>
-      <label class="prop">
-        <span>Opacity</span>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          value={pct}
-          data-testid="opacity-slider"
-          // Each drag of the slider is its own undo step.
-          onPointerDown={() => editor.breakCoalescing()}
-          onInput={(e) => editor.previewLayer(layer.id, { opacity: Number(e.currentTarget.value) / 100 })}
-          onChange={(e) =>
-            editor.updateLayer(layer.id, { opacity: Number(e.currentTarget.value) / 100 }, "Change opacity", `opacity:${layer.id}`)
-          }
-        />
-        <output data-testid="opacity-value">{pct}%</output>
-      </label>
+      <Slider
+        editor={editor}
+        layer={layer}
+        name="opacity"
+        label="Opacity"
+        undoLabel="Change opacity"
+        min={0}
+        max={100}
+        value={pct}
+        format={(v) => `${v}%`}
+        patch={(v) => ({ opacity: v / 100 })}
+      />
       <label class="prop">
         <span>Blend</span>
         <select
@@ -219,6 +227,149 @@ function Properties({ editor }: { editor: Editor }) {
         {Math.round(layer.width * Math.abs(layer.transform.scaleX))} × {Math.round(layer.height * Math.abs(layer.transform.scaleY))} px ·{" "}
         {Math.round((layer.transform.rotation * 180) / Math.PI)}°
       </p>
+      <AdjustControls editor={editor} layer={layer} />
+      <FilterControls editor={editor} layer={layer} />
     </section>
+  );
+}
+
+interface SliderProps {
+  editor: Editor;
+  layer: Layer;
+  /** Names the undo step's coalescing key and the test ids (`${name}-slider`, `${name}-value`). */
+  name: string;
+  label: string;
+  undoLabel: string;
+  min: number;
+  max: number;
+  value: number;
+  disabled?: boolean;
+  /** The value typing "off" means, for sliders that can be off. */
+  off?: number;
+  format: (v: number) => string;
+  patch: (v: number) => LayerPatch;
+}
+
+/**
+ * A slider that previews while dragged and commits one undo step per drag. Arrow keys make
+ * one step per run of presses. The number beside it can be clicked to type a value.
+ */
+function Slider(p: SliderProps) {
+  return (
+    <label class="prop">
+      <span>{p.label}</span>
+      <input
+        type="range"
+        min={p.min}
+        max={p.max}
+        value={p.value}
+        disabled={p.disabled}
+        data-testid={`${p.name}-slider`}
+        onPointerDown={() => p.editor.breakCoalescing()}
+        onInput={(e) => p.editor.previewLayer(p.layer.id, p.patch(Number(e.currentTarget.value)))}
+        onChange={(e) => p.editor.updateLayer(p.layer.id, p.patch(Number(e.currentTarget.value)), p.undoLabel, `${p.name}:${p.layer.id}`)}
+      />
+      <ValueField
+        value={p.value}
+        min={p.min}
+        max={p.max}
+        format={p.format}
+        off={p.off}
+        disabled={p.disabled}
+        testid={`${p.name}-value`}
+        onPreview={(v) => p.editor.previewLayer(p.layer.id, p.patch(v))}
+        onCancel={() => p.editor.cancelPreview()}
+        onCommit={(v) => {
+          // A typed value is its own undo step.
+          p.editor.breakCoalescing();
+          p.editor.updateLayer(p.layer.id, p.patch(v), p.undoLabel, `${p.name}:${p.layer.id}`);
+        }}
+      />
+    </label>
+  );
+}
+
+const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
+
+function AdjustControls({ editor, layer }: { editor: Editor; layer: Layer }) {
+  const a = layer.adjust ?? NEUTRAL_ADJUSTMENTS;
+  const set = (change: Partial<Adjustments>): LayerPatch => ({ adjust: clampAdjustments({ ...a, ...change }) });
+  const common = { editor, layer };
+  return (
+    <div class="prop-group" data-testid="adjustments">
+      <div class="prop-head">
+        <h4>Adjust</h4>
+        <button
+          class="text-btn"
+          data-testid="reset-adjustments"
+          disabled={isNeutral(layer.adjust)}
+          onClick={() => editor.updateLayer(layer.id, { adjust: undefined }, "Reset adjustments")}
+        >
+          Reset
+        </button>
+      </div>
+      <Slider {...common} name="brightness" label="Bright" undoLabel="Change brightness" min={-100} max={100} value={Math.round(a.brightness * 100)} format={signed} patch={(v) => set({ brightness: v / 100 })} />
+      <Slider {...common} name="contrast" label="Contrast" undoLabel="Change contrast" min={-100} max={100} value={Math.round(a.contrast * 100)} format={signed} patch={(v) => set({ contrast: v / 100 })} />
+      <Slider {...common} name="saturation" label="Satur." undoLabel="Change saturation" min={0} max={200} value={Math.round(a.saturation * 100)} disabled={a.bw} format={(v) => `${v}%`} patch={(v) => set({ saturation: v / 100 })} />
+      <Slider {...common} name="hue" label="Hue" undoLabel="Change hue" min={-180} max={180} value={Math.round(a.hue)} format={(v) => `${signed(v)}°`} patch={(v) => set({ hue: v })} />
+      <label class="prop check">
+        <input
+          type="checkbox"
+          checked={a.bw}
+          data-testid="bw-toggle"
+          onChange={(e) => editor.updateLayer(layer.id, set({ bw: e.currentTarget.checked }), e.currentTarget.checked ? "Black & white" : "Back to colour")}
+        />
+        <span>Black &amp; white</span>
+      </label>
+    </div>
+  );
+}
+
+/** The one-click deep fry: very fried, and a little crusty. */
+const DEEP_FRIED: Filters = { deepFry: 1, jpeg: 0.4, posterize: 0 };
+
+function FilterControls({ editor, layer }: { editor: Editor; layer: Layer }) {
+  const f = layer.filters ?? NO_FILTERS;
+  const set = (change: Partial<Filters>): LayerPatch => {
+    const next = clampFilters({ ...f, ...change });
+    return { filters: hasFilters(next) ? next : undefined };
+  };
+  const common = { editor, layer };
+  return (
+    <div class="prop-group" data-testid="filters">
+      <div class="prop-head">
+        <h4>Filters</h4>
+        <button
+          class="text-btn"
+          data-testid="deep-fry"
+          title="Deep fry: crank the saturation, contrast and sharpening, add noise and JPEG"
+          onClick={() => editor.updateLayer(layer.id, set({ deepFry: DEEP_FRIED.deepFry, jpeg: Math.max(f.jpeg, DEEP_FRIED.jpeg) }), "Deep fry")}
+        >
+          Deep fry
+        </button>
+        <button
+          class="text-btn"
+          data-testid="reset-filters"
+          disabled={!hasFilters(layer.filters)}
+          onClick={() => editor.updateLayer(layer.id, { filters: undefined }, "Remove filters")}
+        >
+          Reset
+        </button>
+      </div>
+      <Slider {...common} name="deepfry" label="Fry" undoLabel="Change deep-fry" min={0} max={100} value={Math.round(f.deepFry * 100)} format={(v) => `${v}%`} patch={(v) => set({ deepFry: v / 100 })} />
+      <Slider {...common} name="jpeg" label="JPEG" undoLabel="Needs more JPEG" min={0} max={100} value={Math.round(f.jpeg * 100)} off={0} format={(v) => (v === 0 ? "Off" : `${v}%`)} patch={(v) => set({ jpeg: v / 100 })} />
+      <Slider
+        {...common}
+        name="posterize"
+        label="Poster"
+        undoLabel="Change posterize"
+        min={POSTERIZE_MIN - 1}
+        max={POSTERIZE_MAX}
+        value={f.posterize >= POSTERIZE_MIN ? f.posterize : POSTERIZE_MIN - 1}
+        off={POSTERIZE_MIN - 1}
+        format={(v) => (v < POSTERIZE_MIN ? "Off" : `${v}`)}
+        patch={(v) => set({ posterize: v < POSTERIZE_MIN ? 0 : v })}
+      />
+    </div>
   );
 }

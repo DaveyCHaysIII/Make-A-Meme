@@ -21,11 +21,24 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Delete", action: "Delete the selected layer or file" },
   { keys: "Ctrl+] / Ctrl+[", action: "Move layer up / down" },
   { keys: "Arrows (Shift: 10 px)", action: "Nudge layer" },
+  { keys: "[ / ]", action: "Brush or eraser size down / up" },
+  { keys: "Alt+click (Brush)", action: "Pick a colour from the canvas" },
+  { keys: "Alt+drag (Eraser)", action: "Restore erased pixels" },
   { keys: "Tab", action: "Show / hide panels" },
 ];
 
 export function attachShortcuts(editor: Editor, isDragging: () => boolean): () => void {
+  // Alt changes what the Brush and Eraser do; the tool bar says so while it is held.
+  // AltGr (typing @ or € on many layouts) reports Alt too: it isn't the Alt the tools use.
+  const trackAlt = (e: KeyboardEvent | PointerEvent) => editor.setAltHeld(e.altKey && !e.getModifierState("AltGraph"));
+  const altUp = (e: KeyboardEvent) => {
+    if (e.key === "Alt") editor.setAltHeld(false);
+    else trackAlt(e);
+  };
+  // Alt+Tab away never sends the keyup.
+  const altReset = () => editor.setAltHeld(false);
   const onKeyDown = (e: KeyboardEvent) => {
+    trackAlt(e);
     if (isTyping(e.target)) return;
     const ctrl = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
@@ -77,7 +90,10 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       return;
     }
 
-    if (e.key === "Tab") {
+    if ((e.key === "[" || e.key === "]") && (editor.tool === "brush" || editor.tool === "eraser")) {
+      handled();
+      editor.stepBrushSize(e.key === "]" ? 1 : -1);
+    } else if (e.key === "Tab") {
       handled();
       editor.togglePanels();
     } else if (e.key === "Delete" || e.key === "Backspace") {
@@ -92,6 +108,8 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
       editor.nudgeSelected(dx, dy);
     } else if (!e.shiftKey && key.length === 1) {
+      // Switching tools in the middle of a drag would hand its release to the new tool.
+      if (isDragging()) return;
       const tool = TOOLS.find((t) => t.key.toLowerCase() === key);
       if (tool) {
         handled();
@@ -100,7 +118,15 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
     }
   };
   window.addEventListener("keydown", onKeyDown);
-  return () => window.removeEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", altUp);
+  window.addEventListener("pointermove", trackAlt);
+  window.addEventListener("blur", altReset);
+  return () => {
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", altUp);
+    window.removeEventListener("pointermove", trackAlt);
+    window.removeEventListener("blur", altReset);
+  };
 }
 
 /** True for a focused element that takes part in Tab navigation. */
