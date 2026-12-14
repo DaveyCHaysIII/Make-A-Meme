@@ -6,16 +6,17 @@ into Discord.
 
 No subscription, no accounts, no AI-generated images, no network.
 
-> **Status: in development.** The latest release is **0.2.0**: import, layers, the Move tool
-> and Scissors. The `dev` builds add the Brush, Eraser, colour adjustments and filters. Text
-> (M5), and copying or saving the finished meme (M6), are next. See
-> [`docs/SPEC.md`](docs/SPEC.md) for the plan.
+> **Status: in development.** The latest release is **0.3.0**: import, layers, Move and
+> Scissors, plus the Brush, Eraser and Eyedropper, colour adjustments, and the deep-fry,
+> JPEG-ify and posterize filters. Text (M5), and copying or saving the finished meme (M6),
+> are next. See [`docs/SPEC.md`](docs/SPEC.md) for the plan.
 
-![MemeForge 0.2.0 as it opens: the tool bar, the Files panel, the empty canvas with "Drop images here", and the Layers panel](docs/screenshots/readme-0.2.png)
+![MemeForge with a photo of a snowflake on the canvas, the Files panel on the left, and the Layers panel on the right with its Properties: Opacity, Blend, the Adjust sliders and the Filters sliders](docs/screenshots/readme-0.3.webp)
 
-*MemeForge 0.2.0, as it opens.*
+*MemeForge 0.3.0 with a photo loaded. Screenshot by the owner, taken on the last dev build
+before the version number changed, so the title bar says 0.2.0. Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
-## How to use (0.2.0)
+## How to use (0.3.0)
 
 Download the installer from [Releases](https://github.com/DaveyCHaysIII/memeforge/releases):
 the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
@@ -29,9 +30,21 @@ the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
 4. **Cut something out** with **Scissors** (**S**): click points around it and click the
    first point to close the shape. What's inside stays; the rest is hidden, never deleted.
    **Shift** adds another shape, **Alt** cuts a hole.
-5. **Change a layer** in the Properties panel: opacity and blend mode.
-6. **Ctrl+Z** undoes, **Ctrl+Y** redoes. **Ctrl+0** fits the canvas in the window; the mouse
+5. **Paint** with the **Brush** (**B**) and **erase** with the **Eraser** (**E**). **[** and
+   **]** change the size. The Eraser only hides pixels: hold **Alt** and drag to bring them
+   back. **Alt**-click with the Brush, or use the **Eyedropper** (**I**), to pick a colour
+   from the canvas.
+6. **Change a layer** in the Properties panel: opacity, blend mode, **Adjust** (brightness,
+   contrast, saturation, hue, black & white) and **Filters** (deep fry, JPEG, posterize).
+   **Deep fry** does it all in one click. Click any number next to a slider to type an exact
+   value.
+7. **Ctrl+Z** undoes, **Ctrl+Y** redoes. **Ctrl+0** fits the canvas in the window; the mouse
    wheel zooms and **Space**-drag pans.
+
+![The same snowflake, edited: a cut-out being adjusted with Scissors, green brush strokes, the hue shifted to -104°, saturation at 63%, and the fry and posterize filters on](docs/screenshots/readme-0.3-editing.webp)
+
+*Brush strokes, adjustments and filters on one layer, with the Scissors cut-out being edited.
+Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), edited in MemeForge (cut out, painted on, colours and filters changed).*
 
 There is no way to save or copy the result yet: that's M6.
 
@@ -39,9 +52,9 @@ There is no way to save or copy the result yet: that's M6.
 
 - [x] Files panel, layers, wheel zoom and pan
 - [x] **Scissors**: click points around something; the inside is kept, the outside is hidden (non-destructive)
-- [x] Brush and eraser *(on `dev`)*
-- [x] Color adjustments: saturation (black & white), hue, brightness, contrast *(on `dev`)*
-- [x] Deep-fry, JPEG-ify and posterize filters *(on `dev`)*
+- [x] Brush, eraser and eyedropper
+- [x] Color adjustments: saturation (black & white), hue, brightness, contrast
+- [x] Deep-fry, JPEG-ify and posterize filters
 - [ ] Meme text with outlines, top/bottom caption presets
 - [ ] Paste with Ctrl+V; copy the finished meme with Ctrl+Shift+C; save PNG or JPEG
 
