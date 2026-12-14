@@ -15,7 +15,7 @@ from that one change. M4 is smaller and mostly shader math.
 
 ## 1. Pixels that change: `PaintImage`
 
-**Read:** [`src/render/paint-image.ts`](../src/render/paint-image.ts), top to bottom (about 200 lines).
+**Read:** [`src/render/paint-image.ts`](../../src/render/paint-image.ts), top to bottom (about 200 lines).
 
 A `PaintImage` holds pixels the brush or eraser can change: 4 channels (premultiplied RGBA)
 for a painted layer, or 1 channel for an eraser mask edit. It is stored in the same
@@ -43,9 +43,9 @@ I kept it simple.
 
 ## 2. The GPU brush
 
-**Read:** [`src/tools/stroke-path.ts`](../src/tools/stroke-path.ts), then
-[`src/render/brush-reference.ts`](../src/render/brush-reference.ts), then
-[`src/render/brush.ts`](../src/render/brush.ts) (`begin`, `dabs`, `end`, `cancel`).
+**Read:** [`src/tools/stroke-path.ts`](../../src/tools/stroke-path.ts), then
+[`src/render/brush-reference.ts`](../../src/render/brush-reference.ts), then
+[`src/render/brush.ts`](../../src/render/brush.ts) (`begin`, `dabs`, `end`, `cancel`).
 
 - `StrokePath` turns mouse samples into **dabs** (stamps of a round brush) spaced 10% of the
   brush diameter apart. It smooths the path with quadratic curves through the midpoints of
@@ -70,7 +70,7 @@ brush is in use. Fine on a desktop GPU; tight on old integrated graphics.
 
 ## 3. `Painter`: who gets painted, and undo
 
-**Read:** [`src/app/painting.ts`](../src/app/painting.ts): `begin`, `end`, `swap`, then
+**Read:** [`src/app/painting.ts`](../../src/app/painting.ts): `begin`, `end`, `swap`, then
 `ownsPaintImage`, `freshImage`, `previewFor`, `abandon`.
 
 This is the most important file in M3b. `begin()` decides which pixels a stroke changes:
@@ -105,8 +105,8 @@ into one function per branch is the obvious refactor.
 
 ## 4. Undo memory: `History` and pixel commands
 
-**Read:** [`src/commands/history.ts`](../src/commands/history.ts) (`Command`'s new fields,
-`execute`, `trim`), then [`src/commands/paint-commands.ts`](../src/commands/paint-commands.ts).
+**Read:** [`src/commands/history.ts`](../../src/commands/history.ts) (`Command`'s new fields,
+`execute`, `trim`), then [`src/commands/paint-commands.ts`](../../src/commands/paint-commands.ts).
 
 Commands gained two optional fields:
 
@@ -125,10 +125,10 @@ adds the second.
 
 ## 5. The Eraser in the compositor, and hit testing
 
-**Read:** in [`src/render/compositor.ts`](../src/render/compositor.ts), `LAYER_FS` (the
+**Read:** in [`src/render/compositor.ts`](../../src/render/compositor.ts), `LAYER_FS` (the
 `u_hasEdit` lines) and `drawLayer`; then `hitTest` and `maskEditAt` in
-[`src/app/editor.ts`](../src/app/editor.ts) and `pointInLayer` in
-[`src/tools/transform-math.ts`](../src/tools/transform-math.ts).
+[`src/app/editor.ts`](../../src/app/editor.ts) and `pointInLayer` in
+[`src/tools/transform-math.ts`](../../src/tools/transform-math.ts).
 
 The Eraser doesn't remove pixels. It paints into a per-layer mask edit where 128 means "no
 change", 0 means "hide" and 255 means "show". The shader adds `(value − 128) / 127` to the
@@ -144,8 +144,8 @@ tile from the GPU if that tile is stale.
 
 ## 6. Removing a file removes its layers (#30)
 
-**Read:** [`src/commands/file-commands.ts`](../src/commands/file-commands.ts), then
-`removeFile` in `editor.ts` and `insert` in [`src/app/files.ts`](../src/app/files.ts).
+**Read:** [`src/commands/file-commands.ts`](../../src/commands/file-commands.ts), then
+`removeFile` in `editor.ts` and `insert` in [`src/app/files.ts`](../../src/app/files.ts).
 
 Layers now remember the file they were placed from (`layer.fileId`), so a painted or cropped
 layer still counts as "from that file". `removeFileCommand` removes the file and all its
@@ -162,11 +162,11 @@ stack and is discarded. That path frees pixels through `introduces`, a different
 
 ## 7. Tools and UI glue for the brush
 
-**Read quickly:** [`src/tools/brush-tool.ts`](../src/tools/brush-tool.ts),
-`BrushOptions` in [`src/ui/Toolbar.tsx`](../src/ui/Toolbar.tsx), `BrushOverlay` in
-[`src/ui/CanvasView.tsx`](../src/ui/CanvasView.tsx), and the brush parts of
-[`src/app/canvas-input.ts`](../src/app/canvas-input.ts) and
-[`src/app/shortcuts.ts`](../src/app/shortcuts.ts).
+**Read quickly:** [`src/tools/brush-tool.ts`](../../src/tools/brush-tool.ts),
+`BrushOptions` in [`src/ui/Toolbar.tsx`](../../src/ui/Toolbar.tsx), `BrushOverlay` in
+[`src/ui/CanvasView.tsx`](../../src/ui/CanvasView.tsx), and the brush parts of
+[`src/app/canvas-input.ts`](../../src/app/canvas-input.ts) and
+[`src/app/shortcuts.ts`](../../src/app/shortcuts.ts).
 
 `BrushTool` is a small state machine, like the other tools. One tool serves Brush, Eraser and
 Eyedropper; Alt switches to picking or restoring. `canvas-input.ts` passes it the
@@ -174,12 +174,23 @@ browser's *coalesced* pointer events (all the samples between two frames, not ju
 one), which is what keeps fast strokes smooth. Shortcuts: `[` and `]` change the size, and
 tool keys are ignored while a mouse button is held.
 
+**Changed since M3b:**
+- **#43 (UI polish):** `BrushOptions` now builds each setting from a small `BrushField`. Its
+  number is a `ValueField` ([`src/ui/ValueField.tsx`](../../src/ui/ValueField.tsx)) that
+  you can click to type a value. Brush settings have no undo, so typing just sets them. The
+  "Pick colour" / "Restoring" badge reads `editor.altHeld`, which `shortcuts.ts` tracks from
+  key and pointer events (cleared on window blur, AltGr ignored).
+- **#47 (focus fix):** `usesPlainKey` in `canvas-input.ts` now gives a focused slider,
+  checkbox or dropdown only the keys it uses (arrows, Space, Enter, Home/End, Page Up/Down,
+  Delete/Backspace), so tool keys and `[ ]` keep working after you use a slider. A press on
+  anything that can't take focus calls `releaseFocus`.
+
 ## 8. Adjustments and filters: data and shader
 
-**Read:** [`src/model/adjust.ts`](../src/model/adjust.ts), then
-[`src/render/adjust.ts`](../src/render/adjust.ts) (`adjustPixel` first, then
+**Read:** [`src/model/adjust.ts`](../../src/model/adjust.ts), then
+[`src/render/adjust.ts`](../../src/render/adjust.ts) (`adjustPixel` first, then
 `ADJUST_GLSL`), then `setFilters` and the start of `LAYER_FS` in `compositor.ts`, then the
-`adjusting` part of [`src/render/reference.ts`](../src/render/reference.ts).
+`adjusting` part of [`src/render/reference.ts`](../../src/render/reference.ts).
 
 Adjustments and filters are just numbers on the layer (`layer.adjust`, `layer.filters`).
 They never change pixels: the layer shader applies them as it samples the layer, so they are
@@ -204,9 +215,9 @@ Layers without adjustments skip all of this (`u_hasAdjust`), so they draw exactl
 
 ## 9. JPEG-ify ("needs more JPEG")
 
-**Read:** [`src/app/jpeg.ts`](../src/app/jpeg.ts) (`lookup`, `sweep`, `pump`, `encode`),
-then [`src/app/jpeg-encode.ts`](../src/app/jpeg-encode.ts) and
-[`src/app/jpeg-worker.ts`](../src/app/jpeg-worker.ts), then `readImage` in `compositor.ts`.
+**Read:** [`src/app/jpeg.ts`](../../src/app/jpeg.ts) (`lookup`, `sweep`, `pump`, `encode`),
+then [`src/app/jpeg-encode.ts`](../../src/app/jpeg-encode.ts) and
+[`src/app/jpeg-worker.ts`](../../src/app/jpeg-worker.ts), then `readImage` in `compositor.ts`.
 
 A shader can't make JPEG artifacts, so this is the one filter that makes new pixels. Here's
 how it works:
@@ -230,8 +241,7 @@ how it works:
   when a stroke ends). `lookup` now returns nothing while that layer's own image is being
   painted (`busy(imageId)`). The same PR made `readImage` asynchronous (a pixel buffer and
   a fence, polled between frames), added a 30 s timeout per worker job, and retries
-  read-backs that fail during a graphics reset. If you read this before #38 merges, read
-  `jpeg.ts` from that branch.
+  read-backs that fail during a graphics reset.
 - The main-thread fallback (no worker) still prepares the canvas on the main thread, which
   can take a frame or two on a 4K layer. Only older Linux WebKitGTK uses it.
 - `jpeg.ts` has the most hand-written state in M4 (five maps and sets). If any area deserves
@@ -240,13 +250,18 @@ how it works:
 ## 10. The Properties panel
 
 **Read:** `Slider`, `AdjustControls` and `FilterControls` in
-[`src/ui/LayersPanel.tsx`](../src/ui/LayersPanel.tsx).
+[`src/ui/LayersPanel.tsx`](../../src/ui/LayersPanel.tsx).
 
 Each slider follows the Opacity slider's pattern: `onPointerDown` breaks undo coalescing
 (so each drag is its own step), `onInput` previews, and `onChange` commits with a coalescing
 key (so a run of arrow-key presses is one step). The one-click **Deep fry** button sets Fry
 to 100% and JPEG to at least 40%. Filters that are all off are stored as no filters
 (`undefined`), so Reset and "slid everything back to zero" look the same to the renderer.
+
+**Changed since M4 (#43):** Opacity now uses the same `Slider` as everything else, and each
+slider's number is a `ValueField`: click it to type a value. `onPreview` shows ↑/↓ steps
+without committing, `onCommit` breaks coalescing and commits one undo step, and leaving the
+value unchanged commits nothing.
 
 ---
 

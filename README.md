@@ -57,8 +57,8 @@ every second milestone.
 - [`docs/WORKFLOW.md`](docs/WORKFLOW.md) and [`CLAUDE.md`](CLAUDE.md): the rules, and the CI
   gates that enforce them.
 - An example milestone: [M3b, Brush and Eraser](https://github.com/DaveyCHaysIII/memeforge/pull/34),
-  its [QA checklist](qa/pending/m3b-brush-eraser.md), and the
-  [code tour](docs/tours/m3b-m4.md) the owner reviewed it with.
+  its [QA checklist](qa/done/m3b-brush-eraser.md), and the
+  [code tour](docs/tours/m3b-m4.md) written for the owner's review.
 - Finished QA in [`qa/done/`](qa/done/), decisions in [`docs/adr/`](docs/adr/).
 
 ## Development
