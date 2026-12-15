@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { attachCanvasInput, type CanvasInput } from "../app/canvas-input";
 import type { Editor } from "../app/editor";
 import { isEmpty } from "../model/document";
@@ -6,6 +6,8 @@ import { docToScreen } from "../render/view";
 import { handleLocal, SCALE_HANDLES, type ScaleHandle } from "../tools/transform-math";
 import { apply, layerToDoc } from "../model/transform";
 import type { Point } from "../model/cutout";
+import { isTextLayer } from "../model/document";
+import { cssFont } from "../render/text";
 
 const CURSORS: Record<ScaleHandle, string> = {
   nw: "nwse-resize",
@@ -37,6 +39,12 @@ export function CanvasView({ editor, onInput }: { editor: Editor; onInput: (inpu
   return (
     <main class={`viewport tool-${editor.tool}`} ref={area} data-testid="viewport">
       {editor.tool === "move" && <TransformOverlay editor={editor} />}
+      {editor.text.session && <TextBox key={editor.text.session.layer.id} editor={editor} />}
+      {editor.tool === "text" && !editor.text.session && !isEmpty(editor.doc) && (
+        <div class="canvas-hint" data-testid="text-hint">
+          Click to add text · click text to edit it
+        </div>
+      )}
       {editor.tool === "scissors" && <ScissorsOverlay editor={editor} />}
       {(editor.tool === "brush" || editor.tool === "eraser") && <BrushOverlay editor={editor} />}
       {editor.tool === "scissors" && !isEmpty(editor.doc) && (
@@ -80,7 +88,7 @@ function TransformOverlay({ editor }: { editor: Editor }) {
     <svg class="overlay" data-testid="transform-overlay">
       <polygon class="outline" points={corners.map((p) => p.join(",")).join(" ")} />
       <line class="outline" x1={top[0]} y1={top[1]} x2={rot[0]} y2={rot[1]} />
-      {SCALE_HANDLES.map((h) => {
+      {SCALE_HANDLES.filter((h) => !(isTextLayer(layer) && (h === "n" || h === "s"))).map((h) => {
         const [x, y] = toScreen(...handleLocal(h, layer.width, layer.height));
         return (
           <rect
@@ -98,6 +106,72 @@ function TransformOverlay({ editor }: { editor: Editor }) {
       })}
       <circle class="handle rotate" data-handle="rotate" data-testid="handle-rotate" cx={rot[0]} cy={rot[1]} r="6" />
     </svg>
+  );
+}
+
+/**
+ * The text being edited: a text box laid exactly over the layer, at its size, rotation
+ * and font, so the caret and selection sit on the drawn text. Its own text is invisible;
+ * what shows is the layer, redrawn on every keystroke.
+ */
+function TextBox({ editor }: { editor: Editor }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const session = editor.text.session!;
+  const { layer, layout } = session;
+
+  // Focus straight away (before paint), so no keystroke typed right after the click is lost.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  // The box is resized after each keystroke; never let it scroll its own text.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) {
+      el.scrollTop = 0;
+      el.scrollLeft = 0;
+    }
+  });
+
+  const view = editor.view;
+  const z = view.zoom;
+  const m = layerToDoc(layer.transform, layer.width, layer.height);
+  const toScreen = (lx: number, ly: number) => docToScreen(view, ...apply(m, lx, ly));
+  const corners = [toScreen(0, 0), toScreen(layer.width, 0), toScreen(layer.width, layer.height), toScreen(0, layer.height)];
+  const { style } = layer;
+  return (
+    <>
+      <svg class="overlay" data-testid="text-frame">
+        <polygon class="text-frame" points={corners.map((p) => p.join(",")).join(" ")} />
+      </svg>
+      <textarea
+        ref={ref}
+        class="text-editor"
+        data-text-editor=""
+        data-testid="text-editor"
+        spellcheck={false}
+        aria-label="Text"
+        value={layer.text}
+        style={{
+          width: `${layout.width}px`,
+          height: `${layout.height}px`,
+          padding: `${layout.padTop}px ${layout.pad}px ${layout.padBottom}px`,
+          font: cssFont(editor.text.drawnFont(style), style.size),
+          lineHeight: `${layout.lineHeight}px`,
+          textAlign: style.align,
+          whiteSpace: layer.boxWidth === undefined ? "pre" : "pre-wrap",
+          transform: `matrix(${z * m[0]}, ${z * m[3]}, ${z * m[1]}, ${z * m[4]}, ${z * m[2] + view.offsetX}, ${z * m[5] + view.offsetY})`,
+        }}
+        onInput={(e) => editor.text.input(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
+            e.preventDefault();
+            editor.text.end();
+          }
+        }}
+      />
+    </>
   );
 }
 

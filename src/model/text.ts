@@ -67,8 +67,30 @@ export interface TextLayout {
   /** Size of the layer: the text plus room for the outline on every side. */
   readonly width: number;
   readonly height: number;
-  /** Room left around the text so the outline is never clipped. */
+  /** Room left of and right of the text, so the outline is never clipped. */
   readonly pad: number;
+  /** Room above the first line and below the last, which can be more than `pad` for tall glyphs. */
+  readonly padTop: number;
+  readonly padBottom: number;
+  /** Distance between baselines. */
+  readonly lineHeight: number;
+}
+
+/**
+ * The font's vertical metrics at the style's size, in canvas pixels. `ascent` and
+ * `descent` are the font's own (what CSS centres in a line), `inkAscent` and `inkDescent`
+ * how far its tallest glyphs actually reach.
+ */
+export interface FontMetrics {
+  readonly ascent: number;
+  readonly descent: number;
+  readonly inkAscent: number;
+  readonly inkDescent: number;
+}
+
+/** Typical meme-font metrics, for layouts measured without a font (tests). */
+export function defaultMetrics(size: number): FontMetrics {
+  return { ascent: size * 0.8, descent: size * 0.2, inkAscent: size * 0.8, inkDescent: size * 0.2 };
 }
 
 /**
@@ -76,8 +98,18 @@ export interface TextLayout {
  * long for the box is broken where it must be), and the layer is the box's width. Without
  * it, only line breaks in the text start new lines and the layer is as wide as the
  * widest line. Spaces at the end of a wrapped line don't count towards its width.
+ *
+ * Lines are placed as CSS places them (the font's ascent and descent centred in each
+ * line), so a text box with the same font, line height and padding shows the same lines
+ * in the same places: the on-canvas editor relies on that.
  */
-export function layoutText(text: string, style: TextStyle, measure: MeasureText, boxWidth?: number): TextLayout {
+export function layoutText(
+  text: string,
+  style: TextStyle,
+  measure: MeasureText,
+  boxWidth?: number,
+  metrics: FontMetrics = defaultMetrics(style.size),
+): TextLayout {
   const pad = Math.ceil(style.outlineWidth / 2) + Math.ceil(style.size * 0.08);
   const inner = boxWidth === undefined ? Infinity : Math.max(1, boxWidth - 2 * pad);
   const lines: string[] = [];
@@ -87,18 +119,24 @@ export function layoutText(text: string, style: TextStyle, measure: MeasureText,
   const textWidth = boxWidth === undefined ? Math.max(0, ...widths) : inner;
   const width = Math.max(1, Math.ceil(textWidth + 2 * pad));
   const lineHeight = style.size * LINE_HEIGHT;
-  const height = Math.max(1, Math.ceil(lines.length * lineHeight + 2 * pad));
-  // The baseline sits about 80% of the way down a line: the usual ascent of meme fonts.
-  const firstBaseline = pad + (lineHeight - style.size) / 2 + style.size * 0.8;
+  // Baseline within a line, as CSS puts it: half the leading above the font's ascent.
+  const baselineInLine = (lineHeight - (metrics.ascent + metrics.descent)) / 2 + metrics.ascent;
+  // Glyphs that reach above the first line or below the last get more room.
+  const padTop = pad + Math.ceil(Math.max(0, metrics.inkAscent - baselineInLine));
+  const padBottom = pad + Math.ceil(Math.max(0, metrics.inkDescent - (lineHeight - baselineInLine)));
+  const height = Math.max(1, Math.ceil(lines.length * lineHeight + padTop + padBottom));
 
   return {
     pad,
+    padTop,
+    padBottom,
+    lineHeight,
     width,
     height,
     lines: lines.map((line, i) => {
       const w = widths[i]!;
       const x = style.align === "left" ? pad : style.align === "right" ? pad + textWidth - w : pad + (textWidth - w) / 2;
-      return { text: line.trimEnd(), x, baseline: firstBaseline + i * lineHeight, width: w };
+      return { text: line.trimEnd(), x, baseline: padTop + baselineInLine + i * lineHeight, width: w };
     }),
   };
 }
@@ -168,4 +206,53 @@ export function anchoredTransform(
   const lx = dx * t.scaleX;
   const ly = dy * t.scaleY;
   return { ...t, x: t.x + cos * lx - sin * ly, y: t.y + sin * lx + cos * ly };
+}
+
+/**
+ * A transform with `t`'s scale and rotation that puts the point at fractions (fx, fy) of
+ * a `width` × `height` layer at document point `at`. For keeping a corner or edge of a
+ * resized layer where it was.
+ */
+export function placePoint(
+  t: Transform,
+  width: number,
+  height: number,
+  fx: number,
+  fy: number,
+  at: readonly [number, number],
+): Transform {
+  const lx = (fx - 0.5) * width * t.scaleX;
+  const ly = (fy - 0.5) * height * t.scaleY;
+  const cos = Math.cos(t.rotation);
+  const sin = Math.sin(t.rotation);
+  return { ...t, x: at[0] - (cos * lx - sin * ly), y: at[1] - (sin * lx + cos * ly) };
+}
+
+const NAME_LENGTH = 32;
+
+/** A text layer's automatic name: its first line, shortened. */
+export function textLayerName(text: string): string {
+  const first = text.trim().split("\n")[0]!.trim();
+  if (!first) return "Text";
+  return first.length > NAME_LENGTH ? `${first.slice(0, NAME_LENGTH - 1).trimEnd()}…` : first;
+}
+
+/**
+ * The style and box for top and bottom captions on a `docWidth` × `docHeight` canvas:
+ * white Anton with a black outline, centred, in a box the canvas's width minus a margin.
+ */
+export function captionPreset(docWidth: number, docHeight: number): { style: TextStyle; boxWidth: number; margin: number } {
+  const margin = Math.max(4, Math.round(Math.min(docWidth, docHeight) * 0.03));
+  const size = clampFontSize(Math.min(docWidth / 9, docHeight / 6));
+  return {
+    margin,
+    boxWidth: Math.max(1, docWidth - 2 * margin),
+    style: {
+      ...DEFAULT_TEXT_STYLE,
+      font: DEFAULT_FONT,
+      size,
+      align: "center",
+      outlineWidth: clampOutlineWidth(Math.max(2, size * 0.1)),
+    },
+  };
 }

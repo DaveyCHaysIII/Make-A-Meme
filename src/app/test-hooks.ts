@@ -11,6 +11,7 @@ import type { Editor, ToolId } from "./editor";
 import type { BrushSettings } from "./painting";
 import { PaintImage } from "../render/paint-image";
 import { newId } from "./images";
+import { addBrowserFont } from "../platform/fonts";
 
 export interface RawImage {
   width: number;
@@ -89,6 +90,14 @@ export interface TestHooks {
   jpegPixels(name: string): RawImage | null;
   /** Whether JPEG-ify ran in its worker. */
   jpegInWorker(): boolean;
+  /** Adds a text layer in one step (after its font loads); returns its id. */
+  addTextLayer(spec: Parameters<Editor["text"]["addLayer"]>[0]): Promise<string>;
+  /** Browser build: makes a font from a font file (base64) available and lists it in the picker. */
+  addFont(family: string, base64: string): Promise<void>;
+  /** Browser build: lists a font family in the picker without providing it (a missing font). */
+  listFont(family: string): Promise<void>;
+  /** Whether text is being edited on the canvas. */
+  textEditing(): boolean;
 }
 
 export function installTestHooks(editor: Editor): void {
@@ -199,6 +208,24 @@ export function installTestHooks(editor: Editor): void {
         await editor.jpeg.settled();
       }
       editor.render();
+    },
+    addTextLayer(spec) {
+      return editor.text.addLayer(spec);
+    },
+    async addFont(family, base64) {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const face = new FontFace(family, bytes);
+      await face.load();
+      document.fonts.add(face);
+      addBrowserFont(family);
+      await editor.text.fonts.refresh();
+    },
+    async listFont(family) {
+      addBrowserFont(family);
+      await editor.text.fonts.refresh();
+    },
+    textEditing() {
+      return editor.text.editing;
     },
     jpegInWorker() {
       return editor.jpeg.usesWorker;

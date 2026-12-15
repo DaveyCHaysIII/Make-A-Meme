@@ -3,7 +3,7 @@
  * the compositor treats like any image, so text gets the same adjustments, filters,
  * blending and export as everything else.
  */
-import { DEFAULT_FONT, layoutText, type TextLayout, type TextStyle } from "../model/text";
+import { DEFAULT_FONT, layoutText, type FontMetrics, type TextLayout, type TextStyle } from "../model/text";
 import type { RgbaImage } from "./pixels";
 
 export interface RenderedText {
@@ -38,13 +38,34 @@ function context(width: number, height: number): Context {
 }
 
 let measurer: Context | undefined;
+const metricsCache = new Map<string, FontMetrics>();
+
+/** Tall and deep glyphs, to find how far a font's ink reaches above and below the baseline. */
+const INK_PROBE = "ÁÉÍÓÚÅÇÑ|[]{}gjpqyÿ";
+
+function fontMetrics(ctx: Context, font: string): FontMetrics {
+  let m = metricsCache.get(font);
+  if (!m) {
+    const t = ctx.measureText(INK_PROBE);
+    m = {
+      ascent: t.fontBoundingBoxAscent,
+      descent: t.fontBoundingBoxDescent,
+      inkAscent: t.actualBoundingBoxAscent,
+      inkDescent: t.actualBoundingBoxDescent,
+    };
+    // A font that is still loading measures as its fallback: don't remember that.
+    if (typeof document === "undefined" || document.fonts.check(font, INK_PROBE)) metricsCache.set(font, m);
+  }
+  return m;
+}
 
 /** Lays out text without drawing it: the size a text layer would have. */
 export function measureLayout(text: string, style: TextStyle, family: string, boxWidth?: number): TextLayout {
   measurer ??= context(1, 1);
   const ctx = measurer;
-  ctx.font = cssFont(family, style.size);
-  return layoutText(text, style, (s) => ctx.measureText(s).width, boxWidth);
+  const font = cssFont(family, style.size);
+  ctx.font = font;
+  return layoutText(text, style, (s) => ctx.measureText(s).width, boxWidth, fontMetrics(ctx, font));
 }
 
 /**

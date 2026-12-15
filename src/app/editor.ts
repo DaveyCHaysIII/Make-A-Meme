@@ -16,6 +16,7 @@ import {
   EMPTY_DOC,
   findLayer,
   isEmpty,
+  isTextLayer,
   layerIndex,
   updateLayer,
   type Doc,
@@ -41,6 +42,7 @@ import { cropSource, ImageStore, MAX_IMPORT_SIDE, newId } from "./images";
 import { importToLibrary, type ImportResult } from "./import";
 import { PaintImage } from "../render/paint-image";
 import { JpegFilter } from "./jpeg";
+import { TextEditing } from "./text-editing";
 
 export type ToolId = "move" | "scissors" | "brush" | "eraser" | "text" | "crop" | "eyedropper";
 
@@ -57,7 +59,7 @@ export const TOOLS: readonly ToolInfo[] = [
   { id: "scissors", label: "Scissors", key: "S" },
   { id: "brush", label: "Brush", key: "B" },
   { id: "eraser", label: "Eraser", key: "E" },
-  { id: "text", label: "Text", key: "T", comingIn: "M5" },
+  { id: "text", label: "Text", key: "T" },
   { id: "crop", label: "Crop", key: "C", comingIn: "M7" },
   { id: "eyedropper", label: "Eyedropper", key: "I" },
 ];
@@ -105,6 +107,8 @@ export class Editor {
   readonly scissors = new ScissorsTool(this);
   readonly brush = new BrushTool(this);
   private readonly painter = new Painter(this);
+  /** Creating and editing text layers, and the fonts they use. */
+  readonly text: TextEditing = new TextEditing(this);
   /** JPEG-ified layer pixels ("needs more JPEG"), made off the main thread. */
   readonly jpeg = new JpegFilter({
     revisionOf: (id) => {
@@ -155,6 +159,7 @@ export class Editor {
         if (preview) this._preview = preview === this.doc ? null : preview;
         else this.cancelStroke();
       }
+      this.text.documentChanged();
       if (this._selected && !findLayer(this.displayDoc, this._selected)) this._selected = null;
       this.requestRender();
     });
@@ -251,7 +256,10 @@ export class Editor {
     this._selectedFile = null;
     if (id === this._selected) return this.emit();
     this.scissors.cancel();
-    this._selected = id && findLayer(this.doc, id) ? id : null;
+    // Selecting another layer ends text editing (which may select the finished layer).
+    if (this.text.session && this.text.session.layer.id !== id) this.text.end();
+    this.text.cancelPending();
+    this._selected = id && findLayer(this.displayDoc, id) ? id : null;
     this.history.breakCoalescing();
     this.requestRender();
   }
@@ -265,6 +273,7 @@ export class Editor {
     if (tool !== this._tool) {
       this.scissors.cancel();
       this.brush.cancel();
+      if (tool !== "text") this.text.end();
     }
     this._tool = tool;
     this.requestRender();
@@ -295,11 +304,15 @@ export class Editor {
   }
 
   previewLayer(id: LayerId, patch: LayerPatch): void {
+    // Text being typed is finished first, so the change applies to it.
+    this.text.end();
     this.preview(updateLayer(this.doc, id, patch));
   }
 
   undo(): void {
     if (this.painter.active) return;
+    this.text.end();
+    this.text.cancelPending();
     // Undo while drawing a shape drops the shape rather than an earlier edit.
     if (this.scissors.draft) return this.scissors.cancel();
     this._preview = null;
@@ -308,6 +321,8 @@ export class Editor {
 
   redo(): void {
     if (this.painter.active) return;
+    this.text.end();
+    this.text.cancelPending();
     // Keep a shape in progress unless there is something to redo.
     if (this.scissors.draft && !this.history.canRedo) return;
     this.scissors.cancel();
@@ -436,6 +451,7 @@ export class Editor {
   // ---- layer actions -----------------------------------------------------------------
 
   updateLayer(id: LayerId, patch: LayerPatch, label: string, coalesceKey?: string): void {
+    this.text.end();
     if (!findLayer(this.doc, id)) return;
     this.commit(updateLayerCommand(id, patch, label), coalesceKey);
   }
@@ -657,6 +673,14 @@ export class Editor {
       this.setMessage("The selected layer is hidden");
       return false;
     }
+    if (isTextLayer(layer)) {
+      // Text is redrawn from its words, so paint goes on a layer of its own.
+      if (kind !== "paint") {
+        this.setMessage("The Eraser doesn't work on text layers yet");
+        return false;
+      }
+      layer = undefined;
+    }
     const settings = kind === "paint" ? this._brushSettings : this._eraserSettings;
     let painted;
     try {
@@ -827,6 +851,11 @@ export class Editor {
       ),
       screen: new ScreenRenderer(this.gl, this.canvas),
     };
+  }
+
+  /** Frees an image no layer or undo step uses (a text preview, for one). */
+  releaseImage(id: ImageId): void {
+    this.releaseImages([id]);
   }
 
   private releaseImages(ids: readonly ImageId[]): void {

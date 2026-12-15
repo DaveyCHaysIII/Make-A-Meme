@@ -177,3 +177,44 @@ describe("text commands", () => {
     expect(() => h.execute(editTextCommand("nope", { text: "x" }))).toThrow(/No text layer/);
   });
 });
+
+describe("text helpers", () => {
+  it("adds room above and below for glyphs taller than the line", async () => {
+    const { layoutText, DEFAULT_TEXT_STYLE } = await import("../../src/model/text");
+    const style = { ...DEFAULT_TEXT_STYLE, size: 100, outlineWidth: 0 };
+    const measure = (s: string) => s.length * 50;
+    const plain = layoutText("A", style, measure);
+    const tall = layoutText("A", style, measure, undefined, { ascent: 80, descent: 20, inkAscent: 120, inkDescent: 40 });
+    expect(tall.padTop).toBeGreaterThan(plain.padTop);
+    expect(tall.padBottom).toBeGreaterThan(plain.padBottom);
+    expect(tall.lines[0]!.baseline - tall.padTop).toBeCloseTo(plain.lines[0]!.baseline - plain.padTop);
+    expect(tall.height).toBe(plain.height + (tall.padTop - plain.padTop) + (tall.padBottom - plain.padBottom));
+  });
+
+  it("placePoint puts a layer's corner at a document point, rotated too", async () => {
+    const { placePoint } = await import("../../src/model/text");
+    const { apply, layerToDoc } = await import("../../src/model/transform");
+    const t = { x: 0, y: 0, scaleX: -1, scaleY: 1, rotation: 0.7 };
+    const placed = placePoint(t, 40, 20, 0, 1, [100, 50]);
+    const [x, y] = apply(layerToDoc(placed, 40, 20), 0, 20);
+    expect(x).toBeCloseTo(100);
+    expect(y).toBeCloseTo(50);
+  });
+
+  it("names text layers after their first line", async () => {
+    const { textLayerName } = await import("../../src/model/text");
+    expect(textLayerName("  hello\nworld")).toBe("hello");
+    expect(textLayerName("   ")).toBe("Text");
+    const long = textLayerName("x".repeat(50));
+    expect(long.length).toBe(32);
+    expect(long.endsWith("…")).toBe(true);
+  });
+
+  it("sizes captions to the canvas", async () => {
+    const { captionPreset } = await import("../../src/model/text");
+    const p = captionPreset(1000, 800);
+    expect(p.boxWidth).toBe(1000 - 2 * p.margin);
+    expect(p.style).toMatchObject({ font: "Anton", align: "center", fill: "#ffffff", outline: "#000000" });
+    expect(p.style.size).toBe(111);
+  });
+});

@@ -1,4 +1,6 @@
 import { h, render } from "preact";
+// The bundled meme font (SIL Open Font License), loaded on first use.
+import "@fontsource/anton/400.css";
 import { appTitle } from "./app/app-info";
 import { Editor } from "./app/editor";
 import { installTestHooks } from "./app/test-hooks";
@@ -16,6 +18,8 @@ function boot(root: HTMLElement): void {
     return;
   }
   installTestHooks(editor);
+  // Read the installed fonts in the background, so the font picker is ready when opened.
+  setTimeout(() => void editor.text.fonts.refresh(), 1000);
   render(h(App, { editor }), root);
 }
 
