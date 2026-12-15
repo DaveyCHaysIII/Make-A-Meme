@@ -1,4 +1,4 @@
-# QA: Text layers, captions and fonts (M5)  (PR #<number>)
+# QA: Text layers, captions and fonts (M5)  (PR #58)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
