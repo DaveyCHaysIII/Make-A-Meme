@@ -34,7 +34,7 @@ import {
   type TextStyle,
 } from "../model/text";
 import type { Transform } from "../model/transform";
-import { renderText } from "../render/text";
+import { measureLayout, renderText } from "../render/text";
 import type { Editor } from "./editor";
 import { Fonts } from "./fonts";
 import { newId } from "./images";
@@ -75,6 +75,8 @@ export class TextEditing {
   private loadingTimer = 0;
   /** Bumped on every font load, so only the latest one reports. */
   private loadToken = 0;
+  /** The missing font last reported in the status bar. */
+  private reported = "";
 
   constructor(private readonly editor: Editor) {
     this.fonts.subscribe(() => editor.toolChanged());
@@ -263,25 +265,28 @@ export class TextEditing {
       layer = this.rerendered(layer, {});
     }
     const empty = !layer.text.trim();
-    this.previews.delete(layer.imageId);
+    // Only a preview image may be freed here; an unchanged layer still shows its own.
+    const drop = () => this.releasePreview(layer.imageId);
     if (!s.original) {
       if (empty) {
+        drop();
         this.dropPreview();
-        this.release(layer.imageId);
         editor.cancelPreview();
         editor.select(null);
       } else {
+        this.previews.delete(layer.imageId);
         editor.commit(addTextLayerCommand({ ...layer, name: textLayerName(layer.text) }, s.index));
         editor.select(layer.id);
       }
     } else if (empty) {
-      this.release(layer.imageId);
+      drop();
       editor.commit(removeLayerCommand(s.layerId));
     } else if (!sameContent(layer, s.original)) {
+      this.previews.delete(layer.imageId);
       editor.commit(editTextCommand(s.layerId, patchFrom(s.original, layer), "Edit text"));
     } else {
-      // Typed and then typed back: nothing changed.
-      this.release(layer.imageId);
+      // Nothing changed (or typed and typed back).
+      drop();
       editor.cancelPreview();
     }
     this.dropPreview();
@@ -295,8 +300,8 @@ export class TextEditing {
       if (s.original && findLayer(this.editor.doc, s.layerId) !== s.original) {
         // The layer was changed or removed by something else: drop the edit.
         this._session = null;
+        this.releasePreview(s.layer.imageId);
         this.dropPreview();
-        this.release(s.layer.imageId);
         this.editor.toolChanged();
       } else {
         this.showSession();
@@ -315,6 +320,7 @@ export class TextEditing {
   setStyle(patch: Partial<TextStyle>, commit: boolean): void {
     const style = sanitize({ ...this.style, ...patch });
     this._style = sanitize({ ...this._style, ...patch });
+    if (patch.font !== undefined) this.reported = "";
     if (patch.font !== undefined) this.ensureFont(style.font, this.target()?.text ?? "");
     const s = this._session;
     if (s) {
@@ -364,7 +370,7 @@ export class TextEditing {
 
   /** The layout of a layer as it is drawn now, for the on-canvas text box. */
   layoutOf(layer: TextLayer): TextLayout {
-    return this.render(layer.text, layer.style, layer.boxWidth, false).layout;
+    return measureLayout(layer.text, layer.style, this.fonts.drawnAs(layer.style.font), layer.boxWidth);
   }
 
   /** The family a layer's text is drawn in (its own, or the bundled font if that is missing). */
@@ -372,15 +378,18 @@ export class TextEditing {
     return this.fonts.drawnAs(style.font);
   }
 
-  private render(text: string, style: TextStyle, boxWidth: number | undefined, keep = true): { layout: TextLayout; imageId: ImageId } {
+  private render(text: string, style: TextStyle, boxWidth: number | undefined): { layout: TextLayout; imageId: ImageId } {
     const { layout, image } = renderText(text, style, this.fonts.drawnAs(style.font), boxWidth);
-    if (!keep) return { layout, imageId: "" };
     const imageId = this.editor.images.add(image);
     this.previews.add(imageId);
     return { layout, imageId };
   }
 
   private rerendered(layer: TextLayer, change: TextChange, place?: Placement): TextLayer {
+    return this.rerenderedWithLayout(layer, change, place).layer;
+  }
+
+  private rerenderedWithLayout(layer: TextLayer, change: TextChange, place?: Placement): { layer: TextLayer; layout: TextLayout } {
     const text = change.text ?? layer.text;
     const style = change.style ? sanitize({ ...layer.style, ...change.style }) : layer.style;
     const boxWidth = change.boxWidth === null ? undefined : (change.boxWidth ?? layer.boxWidth);
@@ -390,7 +399,7 @@ export class TextEditing {
       : anchoredTransform(layer.transform, layer, layout, style.align, layer.anchor);
     const { boxWidth: _old, ...rest } = layer;
     void _old;
-    return {
+    const next: TextLayer = {
       ...rest,
       ...(boxWidth !== undefined ? { boxWidth: Math.round(boxWidth) } : {}),
       text,
@@ -400,12 +409,14 @@ export class TextEditing {
       width: layout.width,
       height: layout.height,
     };
+    return { layer: next, layout };
   }
 
   private update(s: Session, change: TextChange): void {
     const old = s.layer.imageId;
-    s.layer = this.rerendered(s.layer, change);
-    s.layout = this.layoutOf(s.layer);
+    const { layer, layout } = this.rerenderedWithLayout(s.layer, change);
+    s.layer = layer;
+    s.layout = layout;
     this.releasePreview(old);
     this.showSession();
   }
@@ -466,6 +477,9 @@ export class TextEditing {
   }
 
   private reportMissing(family: string): void {
+    // Once per family until it is picked again, not on every keystroke.
+    if (this.reported === family) return;
+    this.reported = family;
     this.editor.setMessage(missingFontMessage(family));
   }
 

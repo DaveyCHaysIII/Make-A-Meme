@@ -70,7 +70,7 @@ export function hooks(page: Page) {
     jpegInWorker: () => call("jpegInWorker"),
     addTextLayer: (spec: Parameters<TestHooks["addTextLayer"]>[0]) => call("addTextLayer", spec),
     addFont: (family: string, base64: string) => call("addFont", family, base64),
-    listFont: (family: string) => call("listFont", family),
+    listFont: (family: string, refresh?: boolean) => call("listFont", family, refresh),
     textEditing: () => call("textEditing"),
   };
 }

@@ -382,3 +382,33 @@ test("a font that takes a while to load shows Loading font…, then the text", a
   await expect.poll(() => api.layerNames()).toEqual(["photo", "slow"]);
   await page.close();
 });
+
+test("opening a text and leaving it unchanged keeps it as it was, with no undo step", async ({ page }) => {
+  const api = hooks(page);
+  await api.addTextLayer({ text: "same", transform: { x: 200, y: 150, scaleX: 1, scaleY: 1, rotation: 0 } });
+  const before = await api.readPixels();
+  const depth = await api.undoDepth();
+  await page.keyboard.press("t");
+  await clickDoc(page, 200, 150);
+  await expect(page.getByTestId("text-editor")).toHaveValue("same");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("v");
+  await page.mouse.dblclick(...(await pagePoint(page, 200, 150)));
+  await page.keyboard.type("x");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  expect(await api.undoDepth()).toBe(depth);
+  expect(await api.readPixels()).toEqual(before);
+});
+
+test("the font list's refresh button picks up fonts added since it opened", async ({ page }) => {
+  const api = hooks(page);
+  await page.keyboard.press("t");
+  await page.getByTestId("font-button").click();
+  await expect(page.getByTestId("font-row")).toHaveText(["Anton"]);
+  // Installed while the list is open: it shows up only once the list is read again.
+  await api.listFont("Creepster", false);
+  await expect(page.getByTestId("font-row")).toHaveText(["Anton"]);
+  await page.getByTestId("font-refresh").click();
+  await expect(page.getByTestId("font-row")).toHaveText(["Anton", "Creepster"]);
+});

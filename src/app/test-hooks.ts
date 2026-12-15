@@ -94,8 +94,11 @@ export interface TestHooks {
   addTextLayer(spec: Parameters<Editor["text"]["addLayer"]>[0]): Promise<string>;
   /** Browser build: makes a font from a font file (base64) available and lists it in the picker. */
   addFont(family: string, base64: string): Promise<void>;
-  /** Browser build: lists a font family in the picker without providing it (a missing font). */
-  listFont(family: string): Promise<void>;
+  /**
+   * Browser build: lists a font family in the picker without providing it (a missing font).
+   * With `refresh` false the picker shows it only once its list is read again.
+   */
+  listFont(family: string, refresh?: boolean): Promise<void>;
   /** Whether text is being edited on the canvas. */
   textEditing(): boolean;
 }
@@ -220,9 +223,9 @@ export function installTestHooks(editor: Editor): void {
       addBrowserFont(family);
       await editor.text.fonts.refresh();
     },
-    async listFont(family) {
+    async listFont(family, refresh = true) {
       addBrowserFont(family);
-      await editor.text.fonts.refresh();
+      if (refresh) await editor.text.fonts.refresh();
     },
     textEditing() {
       return editor.text.editing;

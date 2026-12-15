@@ -61,7 +61,9 @@ export class Fonts {
         this._list = names.length ? names : [DEFAULT_FONT];
         this.listError = "";
         // Fonts may have been installed or removed since: check each again on next use.
-        this.states.clear();
+        // A missing font stays reported unless it is listed now (just installed).
+        const listed = new Set(this._list);
+        for (const [name, state] of this.states) if (state === "ready" || listed.has(name)) this.states.delete(name);
         return this._list;
       })
       .catch((err: unknown) => {
