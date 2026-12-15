@@ -72,6 +72,7 @@ export function hooks(page: Page) {
     addFont: (family: string, base64: string) => call("addFont", family, base64),
     listFont: (family: string, refresh?: boolean) => call("listFont", family, refresh),
     textEditing: () => call("textEditing"),
+    fontReads: () => call("fontReads"),
   };
 }
 
