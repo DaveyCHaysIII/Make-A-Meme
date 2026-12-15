@@ -420,9 +420,13 @@ export class TextEditing {
     this.editor.select(s.layerId);
   }
 
+  /**
+   * Frees preview images no longer shown. The current session's and the pending change's
+   * are kept: an edit that finished late (waiting for its font) may end after a new one began.
+   */
   private dropPreview(): void {
-    for (const id of this.previews) this.release(id);
-    this.previews.clear();
+    const keep = new Set([this._session?.layer.imageId, this.pending?.layer.imageId]);
+    for (const id of [...this.previews]) if (!keep.has(id)) this.release(id);
   }
 
   private releasePreview(id: ImageId): void {

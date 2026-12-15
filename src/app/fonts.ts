@@ -51,8 +51,8 @@ export class Fonts {
   }
 
   /**
-   * Reads the installed fonts again (in Rust, off the main thread). A font found missing
-   * before is checked again on next use, since it may have been installed since.
+   * Reads the installed fonts again (in Rust, off the main thread). Every font is
+   * checked again on next use, since fonts may have been installed or removed meanwhile.
    */
   refresh(): Promise<readonly string[]> {
     if (this.listing) return this.listing;
@@ -60,7 +60,8 @@ export class Fonts {
       .then((names) => {
         this._list = names.length ? names : [DEFAULT_FONT];
         this.listError = "";
-        for (const [name, state] of this.states) if (state === "missing") this.states.delete(name);
+        // Fonts may have been installed or removed since: check each again on next use.
+        this.states.clear();
         return this._list;
       })
       .catch((err: unknown) => {

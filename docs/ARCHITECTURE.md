@@ -120,7 +120,22 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   checkerboard, inside the neutral surround.
 - Export renders the same document at full resolution into an offscreen framebuffer and reads
   the pixels back.
-- Text layers are rasterized with Canvas 2D into a texture when their text or style changes.
+- Text layers (`src/render/text.ts`) are drawn with Canvas 2D into an RGBA image whenever
+  their text or style changes: the outline is a stroke with round joins drawn under the
+  fill. The layer stores that image's id and size like an image layer does, so the
+  compositor, adjustments, filters, hit testing and the Move tool treat text as a picture.
+  Each change is a command bringing a newly drawn image (`editTextCommand`); the old image is
+  kept for undo and freed when that step is dropped. While typing, every version is a
+  preview, and the whole edit is one command when editing ends. Lines are laid out
+  (`layoutText`, `src/model/text.ts`) the way CSS lays out a text box, with the font's own
+  ascent and descent, so the on-canvas editor (a transparent `<textarea>` laid over the layer
+  with the same font, line height, padding and transform) puts its caret on the drawn text.
+  Dragging a text layer's corner with the Move tool previews by stretching, then redraws at
+  the new font size, so text stays sharp.
+- Fonts (docs/adr/0006): Rust lists installed families with `fontdb` on a background thread
+  (`list_fonts`). Before text is drawn in a family, `document.fonts.load` readies it; a
+  family that measures exactly like the generic fallbacks isn't installed, and is reported
+  and drawn in the bundled Anton instead.
 
 ## Decisions
 

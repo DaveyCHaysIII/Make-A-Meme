@@ -287,6 +287,9 @@ export class Editor {
   // ---- history -----------------------------------------------------------------------
 
   commit(cmd: Command, coalesceKey?: string): void {
+    // Text being typed exists only as a preview: finish it first, so it isn't lost and the
+    // command sees it (text editing's own commits find no session here).
+    this.text.end();
     this._preview = null;
     this.history.execute(cmd, coalesceKey);
   }
@@ -451,12 +454,12 @@ export class Editor {
   // ---- layer actions -----------------------------------------------------------------
 
   updateLayer(id: LayerId, patch: LayerPatch, label: string, coalesceKey?: string): void {
-    this.text.end();
     if (!findLayer(this.doc, id)) return;
     this.commit(updateLayerCommand(id, patch, label), coalesceKey);
   }
 
   deleteLayer(id: LayerId | null = this._selected): void {
+    this.text.end();
     if (!id || !findLayer(this.doc, id)) return;
     const i = layerIndex(this.doc, id);
     this.commit(removeLayerCommand(id));
@@ -466,6 +469,7 @@ export class Editor {
   }
 
   duplicateLayer(id: LayerId | null = this._selected): void {
+    this.text.end();
     if (!id || !findLayer(this.doc, id)) return;
     const copyId = newId("layer");
     this.commit(duplicateLayerCommand(id, copyId));
