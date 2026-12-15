@@ -19,7 +19,10 @@ function boot(root: HTMLElement): void {
   }
   installTestHooks(editor);
   // Read the installed fonts in the background, so the font picker is ready when opened.
-  setTimeout(() => void editor.text.fonts.refresh(), 1000);
+  // Skipped if the picker was opened first and already read it.
+  setTimeout(() => {
+    if (!editor.text.fonts.listed) void editor.text.fonts.refresh();
+  }, 1000);
   render(h(App, { editor }), root);
 }
 

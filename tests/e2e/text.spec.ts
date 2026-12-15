@@ -356,7 +356,9 @@ test("text renders the same every time (golden, Anton)", async ({ page }) => {
   const api = hooks(page);
   await api.addTextLayer({ text: "TOP TEXT", boxWidth: 380, anchor: "top", style: { size: 56, outlineWidth: 6 }, transform: { x: 200, y: 50, scaleX: 1, scaleY: 1, rotation: 0 } });
   await api.addTextLayer({ text: "bottom text\nleft, red", style: { size: 30, fill: "#ff3030", outline: "#ffffff", outlineWidth: 3, align: "left" }, transform: { x: 150, y: 220, scaleX: 1, scaleY: 1, rotation: -0.2 } });
-  expect(await toPng(page, await api.readPixels())).toMatchSnapshot("text.png");
+  // Glyph edges are smoothed a little differently on different CPUs (CI's machine differed
+  // in ~0.8% of pixels, all on letter edges). A wrong font, size or place changes far more.
+  expect(await toPng(page, await api.readPixels())).toMatchSnapshot("text.png", { maxDiffPixelRatio: 0.03 });
 });
 
 test("a font that takes a while to load shows Loading font…, then the text", async ({ browser }) => {
@@ -403,6 +405,8 @@ test("opening a text and leaving it unchanged keeps it as it was, with no undo s
 
 test("the font list's refresh button picks up fonts added since it opened", async ({ page }) => {
   const api = hooks(page);
+  // Let the list be read once first (startup does it too), so nothing reads it behind our back.
+  await api.listFont("Anton");
   await page.keyboard.press("t");
   await page.getByTestId("font-button").click();
   await expect(page.getByTestId("font-row")).toHaveText(["Anton"]);
