@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
+    "@fontsource/creepster": "^5.3.1",
     "@playwright/test": "1.63.0",
     "@tauri-apps/cli": "^2.1.0",
     "@types/node": "^22.10.0",
@@ -28,6 +29,7 @@
     "vitest": "^2.1.0"
   },
   "dependencies": {
+    "@fontsource/anton": "^5.3.1",
     "@tauri-apps/api": "^2.1.0",
     "preact": "^10.29.8"
   }

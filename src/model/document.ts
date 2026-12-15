@@ -6,6 +6,7 @@
  */
 import type { Adjustments, Filters } from "./adjust";
 import type { Cutout } from "./cutout";
+import type { TextStyle } from "./text";
 import type { Transform } from "./transform";
 
 export type LayerId = string;
@@ -45,7 +46,43 @@ export interface ImageLayer extends LayerBase {
   readonly filters?: Filters;
 }
 
-export type Layer = ImageLayer;
+/**
+ * Text, drawn into pixels like an image so the compositor treats both the same way. The
+ * app renders `text` in `style` into an image and stores its id, width and height here;
+ * every change to the text or style is a command that brings a newly rendered image.
+ */
+export interface TextLayer extends LayerBase {
+  readonly kind: "text";
+  /** As typed; "\n" starts a new line. */
+  readonly text: string;
+  readonly style: TextStyle;
+  /** Lines wrap to fit this width (canvas pixels). Without it, the layer fits its text. */
+  readonly boxWidth?: number;
+  /** Which edge stays put when the text gets taller or shorter: top text grows down. */
+  readonly anchor: "top" | "bottom";
+  /** The rendered text. */
+  readonly imageId: ImageId;
+  readonly width: number;
+  readonly height: number;
+  readonly adjust?: Adjustments;
+  readonly filters?: Filters;
+  /** Text layers have no mask: Scissors and the Eraser don't work on them (yet). */
+  readonly cutout?: undefined;
+  readonly maskId?: undefined;
+  readonly fileId?: undefined;
+}
+
+export type Layer = ImageLayer | TextLayer;
+
+export function isTextLayer(layer: Layer | undefined): layer is TextLayer {
+  return layer?.kind === "text";
+}
+
+/** For code that only works on images (masks, cut-outs, painting): throws on a text layer. */
+export function requireImageLayer(layer: Layer): ImageLayer {
+  if (layer.kind !== "image") throw new Error(`Layer ${layer.id} is a ${layer.kind} layer, not an image`);
+  return layer;
+}
 
 export interface Doc {
   /** 0 x 0 until the first image is placed. */
@@ -93,14 +130,31 @@ export function moveLayer(doc: Doc, id: LayerId, index: number): Doc {
   return { ...doc, layers };
 }
 
+/** Properties any layer can change through updateLayer. */
 export type LayerPatch = Partial<Omit<ImageLayer, "id" | "kind" | "imageId" | "width" | "height">>;
+
+/** What a text edit changes: the text, its style and box, and the newly rendered image. */
+export type TextPatch = Partial<Pick<TextLayer, "text" | "style" | "boxWidth" | "anchor" | "imageId" | "width" | "height" | "transform" | "name">>;
 
 /** Returns a doc where the layer is replaced by a patched copy. Other layers keep their identity. */
 export function updateLayer(doc: Doc, id: LayerId, patch: LayerPatch): Doc {
   const i = layerIndex(doc, id);
   if (i < 0) throw new Error(`No layer ${id}`);
   const layers = doc.layers.slice();
-  layers[i] = { ...doc.layers[i]!, ...patch };
+  layers[i] = { ...doc.layers[i]!, ...patch } as Layer;
+  return { ...doc, layers };
+}
+
+/** Like updateLayer, for a text layer's text, style and rendered image. */
+export function updateTextLayer(doc: Doc, id: LayerId, patch: TextPatch): Doc {
+  const i = layerIndex(doc, id);
+  const layer = doc.layers[i];
+  if (!isTextLayer(layer)) throw new Error(`No text layer ${id}`);
+  const layers = doc.layers.slice();
+  const next: TextLayer = { ...layer, ...patch };
+  // Stored without the key when wrapping is off, so equal layers compare equal.
+  if (patch.boxWidth === undefined && "boxWidth" in patch) delete (next as { boxWidth?: number }).boxWidth;
+  layers[i] = next;
   return { ...doc, layers };
 }
 

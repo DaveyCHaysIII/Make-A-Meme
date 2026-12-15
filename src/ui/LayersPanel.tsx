@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { missingFontMessage } from "../app/text-editing";
 import type { Editor } from "../app/editor";
 import {
   clampAdjustments,
@@ -161,7 +162,15 @@ function LayerRow({ editor, layer, selected, index, dropTarget, onDragRow }: Row
       >
         <Icon name={layer.visible ? "eye" : "eyeOff"} />
       </button>
-      <div class="thumb small">{thumb ? <img src={thumb} alt="" draggable={false} /> : null}</div>
+      <div class="thumb small">
+        {layer.kind === "text" ? (
+          <span class="text-thumb" data-testid="text-thumb" style={{ color: layer.style.fill, WebkitTextStroke: `1px ${layer.style.outline}` }}>
+            T
+          </span>
+        ) : thumb ? (
+          <img src={thumb} alt="" draggable={false} />
+        ) : null}
+      </div>
       {renaming ? (
         <input
           class="rename"
@@ -227,6 +236,11 @@ function Properties({ editor }: { editor: Editor }) {
         {Math.round(layer.width * Math.abs(layer.transform.scaleX))} × {Math.round(layer.height * Math.abs(layer.transform.scaleY))} px ·{" "}
         {Math.round((layer.transform.rotation * 180) / Math.PI)}°
       </p>
+      {layer.kind === "text" && editor.text.fonts.state(layer.style.font) === "missing" && (
+        <p class="prop-warning" data-testid="missing-font">
+          {missingFontMessage(layer.style.font)}
+        </p>
+      )}
       <AdjustControls editor={editor} layer={layer} />
       <FilterControls editor={editor} layer={layer} />
     </section>

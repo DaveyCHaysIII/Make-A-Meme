@@ -72,7 +72,7 @@ test.describe("layout", () => {
     await page.getByTestId("tool-scissors").click();
     await expect(page.getByTestId("tool-scissors")).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("t");
-    await expect(page.getByTestId("status")).toContainText("Text arrives in M5");
+    await expect(page.getByTestId("tool-text")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("Tab hides and shows the side panels", async ({ page }) => {

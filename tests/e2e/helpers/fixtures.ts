@@ -68,6 +68,10 @@ export function hooks(page: Page) {
     jpegSettled: () => call("jpegSettled"),
     jpegPixels: (name: string) => call("jpegPixels", name),
     jpegInWorker: () => call("jpegInWorker"),
+    addTextLayer: (spec: Parameters<TestHooks["addTextLayer"]>[0]) => call("addTextLayer", spec),
+    addFont: (family: string, base64: string) => call("addFont", family, base64),
+    listFont: (family: string, refresh?: boolean) => call("listFont", family, refresh),
+    textEditing: () => call("textEditing"),
   };
 }
 

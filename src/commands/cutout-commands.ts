@@ -1,5 +1,5 @@
 import { translateCutout, type Rect } from "../model/cutout";
-import { findLayer, layerIndex, type Doc, type ImageId, type Layer, type LayerId } from "../model/document";
+import { findLayer, layerIndex, requireImageLayer, type Doc, type ImageId, type ImageLayer, type Layer, type LayerId } from "../model/document";
 import { apply, layerToDoc } from "../model/transform";
 import type { Command } from "./history";
 
@@ -17,7 +17,7 @@ export function cropLayerCommand(id: LayerId, imageId: ImageId, rect: Rect, mask
       const layer = findLayer(doc, id);
       if (!layer) throw new Error(`No layer ${id}`);
       before = layer;
-      const cropped = croppedLayer(layer, imageId, rect);
+      const cropped = croppedLayer(requireImageLayer(layer), imageId, rect);
       return replaceLayer(doc, maskId ? { ...cropped, maskId } : cropped);
     },
     revert: (doc) => {
@@ -27,10 +27,10 @@ export function cropLayerCommand(id: LayerId, imageId: ImageId, rect: Rect, mask
   };
 }
 
-export function croppedLayer(layer: Layer, imageId: ImageId, rect: Rect): Layer {
+export function croppedLayer(layer: ImageLayer, imageId: ImageId, rect: Rect): ImageLayer {
   const m = layerToDoc(layer.transform, layer.width, layer.height);
   const [x, y] = apply(m, rect.x + rect.width / 2, rect.y + rect.height / 2);
-  const cropped: Layer = {
+  const cropped: ImageLayer = {
     ...layer,
     imageId,
     width: rect.width,

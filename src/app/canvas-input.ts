@@ -7,6 +7,7 @@ import { isImageName } from "./import";
 import { panBy, screenToDoc, wheelFactor } from "../render/view";
 import { MoveTool, type HandleId } from "../tools/move-tool";
 import type { Editor, ToolId } from "./editor";
+import { findLayer, isTextLayer } from "../model/document";
 
 const BRUSH_TOOLS: ReadonlySet<ToolId> = new Set(["brush", "eraser", "eyedropper"]);
 
@@ -102,6 +103,19 @@ export function attachCanvasInput(
       return;
     }
     if (e.button !== 0) return;
+    if (editor.tool === "text") {
+      // Clicks in the text box itself place the caret as usual.
+      if ((e.target as Element).closest("[data-text-editor]")) return;
+      // A click outside the text being edited ends editing, and does nothing else.
+      if (editor.text.editing) return editor.text.end();
+      const [x, y] = docPoint(e);
+      const hit = editor.hitTest(x, y);
+      if (hit && isTextLayer(findLayer(editor.doc, hit))) editor.text.edit(hit);
+      else editor.text.startAt(x, y);
+      // Keep the click from taking focus away from the new text box.
+      e.preventDefault();
+      return;
+    }
     if (editor.tool === "scissors") {
       toolPointer = e.pointerId;
       area.setPointerCapture(e.pointerId);
@@ -141,6 +155,16 @@ export function attachCanvasInput(
       if (toolPointer === null || e.pointerId === toolPointer) editor.scissors.pointerMove(local(e));
     } else if (e.pointerId === toolPointer) {
       moveTool.pointerMove(docPoint(e), e.shiftKey);
+    }
+  };
+  // Double-clicking a text layer with the Move tool edits its text.
+  const onDoubleClick = (e: MouseEvent) => {
+    if (editor.tool !== "move" || e.button !== 0) return;
+    const [x, y] = docPoint(e);
+    const hit = editor.hitTest(x, y);
+    if (hit && isTextLayer(findLayer(editor.doc, hit))) {
+      e.preventDefault();
+      editor.text.edit(hit);
     }
   };
   const onPointerLeave = () => {
@@ -284,6 +308,7 @@ export function attachCanvasInput(
   area.addEventListener("pointercancel", onPointerUp);
   area.addEventListener("lostpointercapture", onLostCapture);
   area.addEventListener("pointerleave", onPointerLeave);
+  area.addEventListener("dblclick", onDoubleClick);
   area.addEventListener("dragenter", onDragEnter);
   area.addEventListener("dragover", onDragOver);
   area.addEventListener("dragleave", onDragLeave);
@@ -309,6 +334,7 @@ export function attachCanvasInput(
       area.removeEventListener("pointercancel", onPointerUp);
       area.removeEventListener("lostpointercapture", onLostCapture);
       area.removeEventListener("pointerleave", onPointerLeave);
+      area.removeEventListener("dblclick", onDoubleClick);
       area.removeEventListener("dragenter", onDragEnter);
       area.removeEventListener("dragover", onDragOver);
       area.removeEventListener("dragleave", onDragLeave);

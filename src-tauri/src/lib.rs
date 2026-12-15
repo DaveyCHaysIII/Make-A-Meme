@@ -1,5 +1,6 @@
 //! Native side of MemeForge. Kept deliberately small: file dialogs, clipboard
-//! and filesystem access land here in M6. All image work happens in the webview.
+//! and filesystem access land here in M6, and the installed fonts are listed here (M5).
+//! All image and text drawing happens in the webview.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -51,11 +52,39 @@ async fn read_dropped_file(path: PathBuf, state: tauri::State<'_, DroppedFiles>)
         .map(tauri::ipc::Response::new)
 }
 
+/// The family names of the installed fonts, sorted and without duplicates. Includes
+/// per-user fonts (on Windows those installed without admin rights). Reads every font
+/// file's name table, which can take a second with many fonts installed, so it runs on a
+/// background thread; it is read again each time so newly installed fonts show up.
+#[tauri::command]
+async fn list_fonts() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        family_names(db.faces().map(|face| face.families.as_slice()))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// One name per family: the first a font gives (its English name, by fontdb's ordering).
+/// Hidden system families (starting with '.') are left out.
+fn family_names<'a>(faces: impl Iterator<Item = &'a [(String, fontdb::Language)]>) -> Vec<String> {
+    let mut names: Vec<String> = faces
+        .filter_map(|families| families.first())
+        .map(|(name, _)| name.trim().to_string())
+        .filter(|name| !name.is_empty() && !name.starts_with('.'))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    names
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(DroppedFiles::default())
-        .invoke_handler(tauri::generate_handler![read_dropped_file])
+        .invoke_handler(tauri::generate_handler![read_dropped_file, list_fonts])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event {
                 if let Ok(mut dropped) = window.state::<DroppedFiles>().0.lock() {
@@ -89,6 +118,21 @@ mod tests {
         assert_eq!(read_if_dropped(&dropped, &dropped_path, 1024).unwrap(), b"png bytes");
         assert!(read_if_dropped(&dropped, &other_path, 1024).unwrap_err().contains("was not dropped"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn lists_each_family_once() {
+        let en = fontdb::Language::English_UnitedStates;
+        let faces = [
+            vec![("Impact".to_string(), en)],
+            vec![("Anton".to_string(), en)],
+            vec![("impact".to_string(), en)],
+            vec![(".Hidden".to_string(), en)],
+            vec![],
+            vec![("Arial".to_string(), en), ("Arial Localised".to_string(), en)],
+        ];
+        let names = family_names(faces.iter().map(|f| f.as_slice()));
+        assert_eq!(names, ["Anton", "Arial", "Impact"]);
     }
 
     #[test]
