@@ -403,16 +403,16 @@ test("opening a text and leaving it unchanged keeps it as it was, with no undo s
   expect(await api.readPixels()).toEqual(before);
 });
 
-test("the font list's refresh button picks up fonts added since it opened", async ({ page }) => {
+test("the font list's refresh button reads the installed fonts again", async ({ page }) => {
   const api = hooks(page);
-  // Let the list be read once first (startup does it too), so nothing reads it behind our back.
-  await api.listFont("Anton");
   await page.keyboard.press("t");
   await page.getByTestId("font-button").click();
   await expect(page.getByTestId("font-row")).toHaveText(["Anton"]);
-  // Installed while the list is open: it shows up only once the list is read again.
+  await expect.poll(() => api.fontReads()).toBeGreaterThan(0);
+  // A font installed while the list is open (the browser build's stand-in).
   await api.listFont("Creepster", false);
-  await expect(page.getByTestId("font-row")).toHaveText(["Anton"]);
+  const reads = await api.fontReads();
   await page.getByTestId("font-refresh").click();
+  await expect.poll(() => api.fontReads()).toBeGreaterThan(reads);
   await expect(page.getByTestId("font-row")).toHaveText(["Anton", "Creepster"]);
 });

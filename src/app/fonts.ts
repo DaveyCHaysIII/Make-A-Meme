@@ -22,6 +22,7 @@ export class Fonts {
   private listing: Promise<readonly string[]> | null = null;
   private listError = "";
   private readOnce = false;
+  private readCount = 0;
   private readonly states = new Map<string, FontState>();
   private readonly listeners = new Set<() => void>();
   private ctx: CanvasRenderingContext2D | null | undefined;
@@ -34,6 +35,11 @@ export class Fonts {
   /** True once the list has been read at least once. */
   get listed(): boolean {
     return this.readOnce;
+  }
+
+  /** How many times the list has been read, for tests. */
+  get reads(): number {
+    return this.readCount;
   }
 
   /** True while the list is being read. */
@@ -66,6 +72,7 @@ export class Fonts {
       .then((names) => {
         this._list = names.length ? names : [DEFAULT_FONT];
         this.readOnce = true;
+        this.readCount += 1;
         this.listError = "";
         // Fonts may have been installed or removed since: check each again on next use.
         // A missing font stays reported unless it is listed now (just installed).

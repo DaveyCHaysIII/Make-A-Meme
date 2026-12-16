@@ -101,6 +101,8 @@ export interface TestHooks {
   listFont(family: string, refresh?: boolean): Promise<void>;
   /** Whether text is being edited on the canvas. */
   textEditing(): boolean;
+  /** How many times the font list has been read. */
+  fontReads(): number;
 }
 
 export function installTestHooks(editor: Editor): void {
@@ -226,6 +228,9 @@ export function installTestHooks(editor: Editor): void {
     async listFont(family, refresh = true) {
       addBrowserFont(family);
       if (refresh) await editor.text.fonts.refresh();
+    },
+    fontReads() {
+      return editor.text.fonts.reads;
     },
     textEditing() {
       return editor.text.editing;
