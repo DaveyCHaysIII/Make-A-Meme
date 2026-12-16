@@ -43,9 +43,9 @@ Open any photo first (Ctrl+O).
 - [ ] With the Text tool, click the font button (it says **Anton**) → a list of your installed fonts, each name written in its own font. Scroll quickly through it → it stays smooth
 - [ ] Type `imp` in the search box → the list narrows; **Impact** is listed. Pick it → the text changes to Impact
 - [ ] Download Creepster from Google Fonts (https://fonts.google.com/specimen/Creepster), and with MemeForge still open, right-click the .ttf → **Install** (just for you, no admin)
-- [ ] Open the font list again (or press its refresh button) → **Creepster** is listed. Pick it → the selected text turns into dripping horror letters
+- [ ] Open the font list again (or press its refresh button) → **Creepster** is listed. Pick it → the selected text turns into dripping horror letters straight away, without restarting the app, and nothing says it's missing
+- [ ] Make a new text and type in Creepster → it's drawn in Creepster as you type
 - [ ] The first time a font is used, if it takes a moment, the status bar says "Loading font…" briefly → then the text shows in that font (it's fine if it's too quick to see)
-- [ ] Uninstall Creepster (Settings → Personalization → Fonts) while the app is open. Open the font list and close it again (Escape), then click the canvas with the Text tool and type, with Creepster still on the font button → the status bar and Properties say "Creepster isn't installed, showing Anton", and the text shows in Anton
 
 ## Linux (optional)
 

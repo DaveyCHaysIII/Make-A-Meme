@@ -8,7 +8,7 @@
  * detected by measuring: text in a missing family measures exactly like its fallback.
  */
 import { DEFAULT_FONT } from "../model/text";
-import { listFonts } from "../platform/fonts";
+import { listFonts, readFontFile } from "../platform/fonts";
 import { cssFont, quoteFamily } from "../render/text";
 
 /** Letters whose widths differ a lot between fonts. */
@@ -26,6 +26,8 @@ export class Fonts {
   private readonly states = new Map<string, FontState>();
   private readonly listeners = new Set<() => void>();
   private ctx: CanvasRenderingContext2D | null | undefined;
+  /** Font files loaded into the page (or loading), by family. */
+  private readonly files = new Map<string, Promise<boolean>>();
 
   /** Installed families, sorted. Only the bundled font until the first listing finishes. */
   get list(): readonly string[] {
@@ -121,12 +123,38 @@ export class Fonts {
     } catch {
       // A bad family name: it is reported as missing below.
     }
-    const state: FontState = family === DEFAULT_FONT || this.installed(family) ? "ready" : "missing";
+    let state: FontState = family === DEFAULT_FONT || this.installed(family) ? "ready" : "missing";
+    // Listed but not drawable: installed after the window started. Load its file ourselves.
+    if (state === "missing" && this._list.includes(family) && (await this.loadFile(family))) {
+      state = this.installed(family) ? "ready" : "missing";
+    }
     if (this.states.get(family) !== state) {
       this.states.set(family, state);
       this.emit();
     }
     return state;
+  }
+
+  /** Loads a font's file (read by Rust) into the page as a web font. True if that worked. */
+  private loadFile(family: string): Promise<boolean> {
+    let loading = this.files.get(family);
+    if (!loading) {
+      loading = readFontFile(family)
+        .then(async (data) => {
+          if (!data) return false;
+          const face = new FontFace(family, data);
+          await face.load();
+          document.fonts.add(face);
+          return true;
+        })
+        .catch(() => false);
+      this.files.set(family, loading);
+      // A failure may be fixed by reinstalling the font: let a later load try again.
+      void loading.then((ok) => {
+        if (!ok) this.files.delete(family);
+      });
+    }
+    return loading;
   }
 
   /** A family is there if text in it measures differently from every generic fallback. */

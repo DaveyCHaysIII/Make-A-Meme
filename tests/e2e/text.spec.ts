@@ -416,3 +416,20 @@ test("the font list's refresh button reads the installed fonts again", async ({ 
   await expect.poll(() => api.fontReads()).toBeGreaterThan(reads);
   await expect(page.getByTestId("font-row")).toHaveText(["Anton", "Creepster"]);
 });
+
+test("a font installed while the app is open is loaded from its file and drawn", async ({ page }) => {
+  const api = hooks(page);
+  // Listed by the OS, but unknown to the window until it loads the file itself.
+  await api.installFontWhileOpen("Creepster", CREEPSTER);
+  await api.addTextLayer({ text: "drip", transform: { x: 200, y: 150, scaleX: 1, scaleY: 1, rotation: 0 } });
+  await api.selectLayer("drip");
+  const anton = await api.readPixels();
+  await page.keyboard.press("t");
+  await page.getByTestId("font-button").click();
+  await page.getByTestId("font-search").fill("creep");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await textLayer(page, "drip"))?.style.font).toBe("Creepster");
+  await expect(page.getByTestId("missing-font")).toHaveCount(0);
+  await expect(page.getByTestId("status")).not.toContainText("isn't installed");
+  expect(await api.readPixels()).not.toEqual(anton);
+});

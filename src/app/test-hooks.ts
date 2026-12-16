@@ -11,7 +11,7 @@ import type { Editor, ToolId } from "./editor";
 import type { BrushSettings } from "./painting";
 import { PaintImage } from "../render/paint-image";
 import { newId } from "./images";
-import { addBrowserFont } from "../platform/fonts";
+import { addBrowserFont, addBrowserFontFile } from "../platform/fonts";
 
 export interface RawImage {
   width: number;
@@ -99,6 +99,11 @@ export interface TestHooks {
    * With `refresh` false the picker shows it only once its list is read again.
    */
   listFont(family: string, refresh?: boolean): Promise<void>;
+  /**
+   * Browser build: lists a font family and provides its file without loading it, as for a
+   * font installed while the desktop app is open.
+   */
+  installFontWhileOpen(family: string, base64: string): Promise<void>;
   /** Whether text is being edited on the canvas. */
   textEditing(): boolean;
   /** How many times the font list has been read. */
@@ -231,6 +236,11 @@ export function installTestHooks(editor: Editor): void {
     },
     fontReads() {
       return editor.text.fonts.reads;
+    },
+    async installFontWhileOpen(family, base64) {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      addBrowserFontFile(family, bytes.buffer);
+      await editor.text.fonts.refresh();
     },
     textEditing() {
       return editor.text.editing;

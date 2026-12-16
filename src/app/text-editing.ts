@@ -329,6 +329,15 @@ export class TextEditing {
     }
     const layer = this.target();
     if (!layer) return this.editor.toolChanged();
+    if (patch.font !== undefined && !this.fonts.isReady(style.font, layer.text)) {
+      // Draw it once the font is there, not in a fallback that would stay in the layer.
+      const id = layer.id;
+      void this.fonts.load(style.font, layer.text).then(() => {
+        const now = findLayer(this.editor.doc, id);
+        if (isTextLayer(now) && now === layer) this.change(id, { style }, undefined, commit, "Text style");
+      });
+      return;
+    }
     this.change(layer.id, { style }, undefined, commit, "Text style");
   }
 
