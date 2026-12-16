@@ -108,6 +108,11 @@ export interface TestHooks {
   textEditing(): boolean;
   /** How many times the font list has been read. */
   fontReads(): number;
+  /**
+   * Picks each font in turn, as fast as clicks in the picker, then waits until all of them
+   * have loaded.
+   */
+  pickFonts(families: string[]): Promise<void>;
 }
 
 export function installTestHooks(editor: Editor): void {
@@ -236,6 +241,12 @@ export function installTestHooks(editor: Editor): void {
     },
     fontReads() {
       return editor.text.fonts.reads;
+    },
+    async pickFonts(families) {
+      for (const font of families) editor.text.setStyle({ font }, true);
+      await Promise.all(families.map((f) => editor.text.fonts.load(f)));
+      // Let the picks waiting on those loads run.
+      await new Promise((r) => setTimeout(r, 0));
     },
     async installFontWhileOpen(family, base64) {
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));

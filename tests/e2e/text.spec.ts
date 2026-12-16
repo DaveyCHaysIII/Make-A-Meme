@@ -433,3 +433,16 @@ test("a font installed while the app is open is loaded from its file and drawn",
   await expect(page.getByTestId("status")).not.toContainText("isn't installed");
   expect(await api.readPixels()).not.toEqual(anton);
 });
+
+test("picking fonts quickly while one is still loading keeps the last pick", async ({ page }) => {
+  const api = hooks(page);
+  await api.installFontWhileOpen("Creepster", CREEPSTER);
+  await api.addTextLayer({ text: "drip", transform: { x: 200, y: 150, scaleX: 1, scaleY: 1, rotation: 0 } });
+  await api.selectLayer("drip");
+  // Creepster has to load from its file; Anton is ready at once and lands first.
+  await api.pickFonts(["Creepster", "Anton"]);
+  expect((await textLayer(page, "drip"))?.style.font).toBe("Anton");
+  // And the other way round: the font still loading is the last pick, so it wins.
+  await api.pickFonts(["Impact", "Creepster"]);
+  await expect.poll(async () => (await textLayer(page, "drip"))?.style.font).toBe("Creepster");
+});

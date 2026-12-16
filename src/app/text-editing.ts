@@ -75,6 +75,8 @@ export class TextEditing {
   private loadingTimer = 0;
   /** Bumped on every font load, so only the latest one reports. */
   private loadToken = 0;
+  /** Counts font picks waiting for their font, so only the latest one is applied. */
+  private fontPick = 0;
   /** The missing font last reported in the status bar. */
   private reported = "";
 
@@ -329,12 +331,17 @@ export class TextEditing {
     }
     const layer = this.target();
     if (!layer) return this.editor.toolChanged();
+    const pick = patch.font !== undefined ? ++this.fontPick : this.fontPick;
     if (patch.font !== undefined && !this.fonts.isReady(style.font, layer.text)) {
       // Draw it once the font is there, not in a fallback that would stay in the layer.
+      // Only the latest pick lands, onto the layer as it is by then (other options may have
+      // changed meanwhile).
       const id = layer.id;
-      void this.fonts.load(style.font, layer.text).then(() => {
+      const font = style.font;
+      void this.fonts.load(font, layer.text).then(() => {
+        if (pick !== this.fontPick || this._session) return;
         const now = findLayer(this.editor.doc, id);
-        if (isTextLayer(now) && now === layer) this.change(id, { style }, undefined, commit, "Text style");
+        if (isTextLayer(now)) this.change(id, { style: sanitize({ ...now.style, font }) }, undefined, commit, "Text style");
       });
       return;
     }
