@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 
@@ -52,19 +52,62 @@ async fn read_dropped_file(path: PathBuf, state: tauri::State<'_, DroppedFiles>)
         .map(tauri::ipc::Response::new)
 }
 
+/// The fonts found by the last `list_fonts`, so `read_font` can hand one to the page. Only
+/// fonts in this list can be read.
+#[derive(Default)]
+struct InstalledFonts(Mutex<Option<Arc<fontdb::Database>>>);
+
 /// The family names of the installed fonts, sorted and without duplicates. Includes
 /// per-user fonts (on Windows those installed without admin rights). Reads every font
 /// file's name table, which can take a second with many fonts installed, so it runs on a
 /// background thread; it is read again each time so newly installed fonts show up.
 #[tauri::command]
-async fn list_fonts() -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+async fn list_fonts(state: tauri::State<'_, InstalledFonts>) -> Result<Vec<String>, String> {
+    let db = tauri::async_runtime::spawn_blocking(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
-        family_names(db.faces().map(|face| face.families.as_slice()))
+        Arc::new(db)
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    let names = family_names(db.faces().map(|face| face.families.as_slice()));
+    *state.0.lock().map_err(|e| e.to_string())? = Some(db);
+    Ok(names)
+}
+
+/// Largest font file handed to the page. Big CJK fonts are 20–30 MB.
+const MAX_FONT_BYTES: usize = 64 * 1024 * 1024;
+
+/// The file of an installed family's regular face, for the page to load itself. The webview
+/// only knows the fonts that were installed when it started (WebView2 on Windows), so a font
+/// installed while the app is open is drawn from this instead. Async: the file is read off
+/// the main thread.
+#[tauri::command]
+async fn read_font(family: String, state: tauri::State<'_, InstalledFonts>) -> Result<tauri::ipc::Response, String> {
+    let db = state.0.lock().map_err(|e| e.to_string())?.clone();
+    let db = db.ok_or("The font list hasn't been read yet")?;
+    tauri::async_runtime::spawn_blocking(move || font_file(&db, &family, MAX_FONT_BYTES))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+/// The bytes of `family`'s regular (or closest) face. A face inside a font collection
+/// (.ttc) other than the first can't be loaded by the page, so it is refused.
+fn font_file(db: &fontdb::Database, family: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let families = [fontdb::Family::Name(family)];
+    let query = fontdb::Query { families: &families, ..fontdb::Query::default() };
+    let id = db.query(&query).ok_or_else(|| format!("{family} isn't installed"))?;
+    db.with_face_data(id, |data, index| {
+        if index != 0 {
+            Err(format!("{family} is part of a font collection and can't be loaded until the app restarts"))
+        } else if data.len() > max_bytes {
+            Err(format!("{family}'s font file is too large ({} bytes)", data.len()))
+        } else {
+            Ok(data.to_vec())
+        }
+    })
+    .ok_or_else(|| format!("Couldn't read the font file for {family}"))?
 }
 
 /// One name per family: the first a font gives (its English name, by fontdb's ordering).
@@ -84,7 +127,8 @@ fn family_names<'a>(faces: impl Iterator<Item = &'a [(String, fontdb::Language)]
 pub fn run() {
     tauri::Builder::default()
         .manage(DroppedFiles::default())
-        .invoke_handler(tauri::generate_handler![read_dropped_file, list_fonts])
+        .manage(InstalledFonts::default())
+        .invoke_handler(tauri::generate_handler![read_dropped_file, list_fonts, read_font])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event {
                 if let Ok(mut dropped) = window.state::<DroppedFiles>().0.lock() {
@@ -133,6 +177,23 @@ mod tests {
         ];
         let names = family_names(faces.iter().map(|f| f.as_slice()));
         assert_eq!(names, ["Anton", "Arial", "Impact"]);
+    }
+
+    #[test]
+    fn reads_an_installed_font_and_refuses_others() {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        assert!(font_file(&db, "Not A Font Anyone Has", usize::MAX).unwrap_err().contains("isn't installed"));
+        // Any installed font in its own file (CI's Linux runners have several).
+        let face = db.faces().find(|f| f.index == 0 && matches!(f.source, fontdb::Source::File(_)));
+        let Some(face) = face else { return };
+        let fontdb::Source::File(path) = &face.source else { unreachable!() };
+        let family = face.families[0].0.clone();
+        let id = db.query(&fontdb::Query { families: &[fontdb::Family::Name(&family)], ..fontdb::Query::default() }).unwrap();
+        let expected = db.with_face_data(id, |data, _| data.to_vec()).unwrap();
+        assert!(!expected.is_empty(), "{}", path.display());
+        assert_eq!(font_file(&db, &family, usize::MAX).unwrap(), expected);
+        assert!(font_file(&db, &family, 8).unwrap_err().contains("too large"));
     }
 
     #[test]

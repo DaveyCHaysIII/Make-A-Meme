@@ -11,7 +11,7 @@ import type { Editor, ToolId } from "./editor";
 import type { BrushSettings } from "./painting";
 import { PaintImage } from "../render/paint-image";
 import { newId } from "./images";
-import { addBrowserFont } from "../platform/fonts";
+import { addBrowserFont, addBrowserFontFile } from "../platform/fonts";
 
 export interface RawImage {
   width: number;
@@ -99,10 +99,20 @@ export interface TestHooks {
    * With `refresh` false the picker shows it only once its list is read again.
    */
   listFont(family: string, refresh?: boolean): Promise<void>;
+  /**
+   * Browser build: lists a font family and provides its file without loading it, as for a
+   * font installed while the desktop app is open.
+   */
+  installFontWhileOpen(family: string, base64: string): Promise<void>;
   /** Whether text is being edited on the canvas. */
   textEditing(): boolean;
   /** How many times the font list has been read. */
   fontReads(): number;
+  /**
+   * Picks each font in turn, as fast as clicks in the picker, then waits until all of them
+   * have loaded.
+   */
+  pickFonts(families: string[]): Promise<void>;
 }
 
 export function installTestHooks(editor: Editor): void {
@@ -231,6 +241,17 @@ export function installTestHooks(editor: Editor): void {
     },
     fontReads() {
       return editor.text.fonts.reads;
+    },
+    async pickFonts(families) {
+      for (const font of families) editor.text.setStyle({ font }, true);
+      await Promise.all(families.map((f) => editor.text.fonts.load(f)));
+      // Let the picks waiting on those loads run.
+      await new Promise((r) => setTimeout(r, 0));
+    },
+    async installFontWhileOpen(family, base64) {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      addBrowserFontFile(family, bytes.buffer);
+      await editor.text.fonts.refresh();
     },
     textEditing() {
       return editor.text.editing;

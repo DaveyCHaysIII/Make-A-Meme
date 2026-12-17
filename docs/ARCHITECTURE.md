@@ -134,8 +134,12 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   the new font size, so text stays sharp.
 - Fonts (docs/adr/0006): Rust lists installed families with `fontdb` on a background thread
   (`list_fonts`). Before text is drawn in a family, `document.fonts.load` readies it; a
-  family that measures exactly like the generic fallbacks isn't installed, and is reported
-  and drawn in the bundled Anton instead.
+  family that measures exactly like the generic fallbacks isn't drawable. The window
+  (WebView2 on Windows) only knows the fonts that were installed when it started, so a font
+  that is listed but not drawable was installed while the app is open: Rust reads its file
+  (`read_font`, only for fonts in the last listing) and the page loads it as a `FontFace`.
+  Anything still not drawable is reported and drawn in the bundled Anton instead. A font
+  change on a selected layer waits for its font, so no layer is ever drawn in a fallback.
 
 ## Decisions
 

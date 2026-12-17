@@ -73,6 +73,8 @@ export function hooks(page: Page) {
     listFont: (family: string, refresh?: boolean) => call("listFont", family, refresh),
     textEditing: () => call("textEditing"),
     fontReads: () => call("fontReads"),
+    installFontWhileOpen: (family: string, base64: string) => call("installFontWhileOpen", family, base64),
+    pickFonts: (families: string[]) => call("pickFonts", families),
   };
 }
 
