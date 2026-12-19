@@ -370,7 +370,7 @@ test("a font that takes a while to load shows Loading font…, then the text", a
     await held;
     await route.continue();
   });
-  await openApp(page);
+  await openApp(page, { waitUntil: "domcontentloaded" });
   const api = hooks(page);
   await api.newDocument(W, H);
   await api.addRawLayer(solid(W, H, [50, 80, 130, 255]), { name: "photo" });

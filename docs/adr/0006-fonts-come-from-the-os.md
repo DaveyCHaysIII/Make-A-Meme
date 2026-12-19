@@ -10,7 +10,7 @@ system, such as XBAND Rough.
 ## Decision
 - **Installing fonts is the user's job, done in the OS**: on Windows, right-click → Install
   (per user, no admin needed); on Linux, `~/.local/share/fonts/` or the desktop's font
-  manager. MemeForge has no font loader or font folder of its own.
+  manager. Make-A-Meme has no font loader or font folder of its own.
 - **The font list comes from the OS, in Rust, on a background thread**, started shortly after
   launch and never blocking it. It must include per-user fonts on Windows.
 - **The list refreshes when the font picker opens**, with a refresh button too, so a font

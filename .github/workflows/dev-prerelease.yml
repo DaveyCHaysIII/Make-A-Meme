@@ -31,7 +31,7 @@ jobs:
       - name: Name the build
         shell: bash
         # Shown in the window title and status bar; matches this pre-release's tag below.
-        run: echo "MEMEFORGE_BUILD=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+        run: echo "MAKE_A_MEME_BUILD=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - run: npx tauri build
       - uses: actions/upload-artifact@v4
         with:
@@ -57,7 +57,7 @@ jobs:
       - name: Name the build
         shell: bash
         # Shown in the window title and status bar; matches this pre-release's tag below.
-        run: echo "MEMEFORGE_BUILD=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+        run: echo "MAKE_A_MEME_BUILD=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - run: npx tauri build --bundles appimage,deb
       - uses: actions/upload-artifact@v4
         with:

@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 import { dropFiles, openApp, pngFile } from "./helpers/fixtures";
 
 const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
-// Matches vite.config.ts: CI names dev builds through MEMEFORGE_BUILD; local and release builds have none.
-const build = process.env.MEMEFORGE_BUILD ?? "";
-const title = build ? `MemeForge ${version} (${build})` : `MemeForge ${version}`;
+// Matches vite.config.ts: CI names dev builds through MAKE_A_MEME_BUILD; local and release builds have none.
+const build = process.env.MAKE_A_MEME_BUILD ?? "";
+const title = build ? `Make-A-Meme ${version} (${build})` : `Make-A-Meme ${version}`;
 const label = build ? `v${version} · ${build}` : `v${version}`;
 
 test("the window title and status bar show the app version", async ({ page }) => {

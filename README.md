@@ -1,4 +1,6 @@
-# MemeForge
+# Make-A-Meme
+
+*Formerly MemeForge: releases 0.2.0 and 0.3.0 came out under that name.*
 
 A quick, snappy image editor for Windows (and Linux), built for making memes. Import or paste a few
 images, cut them out, tweak their colors, slap on some text, and copy the result straight
@@ -18,7 +20,7 @@ before the version number changed, so the title bar says 0.2.0. Photo: [“Snowf
 
 ## How to use (0.3.0)
 
-Download the installer from [Releases](https://github.com/DaveyCHaysIII/memeforge/releases):
+Download the installer from [Releases](https://github.com/DaveyCHaysIII/make-a-meme/releases):
 the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
 
 1. **Open images** with **Ctrl+O**, or drag them onto the window. They appear in the
@@ -60,7 +62,7 @@ There is no way to save or copy the result yet: that's M6.
 
 ## How this was built
 
-MemeForge is built mostly by AI coding agents (Claude Code), under a process the owner runs:
+Make-A-Meme is built mostly by AI coding agents (Claude Code), under a process the owner runs:
 feature branches → `dev` → `main`, where every feature must bring a manual QA checklist, every
 release must have it ticked off by a person on a real machine, and the owner reads the code
 every second milestone.
@@ -69,7 +71,7 @@ every second milestone.
   process caught, and a changelog of how the process changed.
 - [`docs/WORKFLOW.md`](docs/WORKFLOW.md) and [`CLAUDE.md`](CLAUDE.md): the rules, and the CI
   gates that enforce them.
-- An example milestone: [M3b, Brush and Eraser](https://github.com/DaveyCHaysIII/memeforge/pull/34),
+- An example milestone: [M3b, Brush and Eraser](https://github.com/DaveyCHaysIII/make-a-meme/pull/34),
   its [QA checklist](qa/done/m3b-brush-eraser.md), and the
   [code tour](docs/tours/m3b-m4.md) written for the owner's review.
 - Finished QA in [`qa/done/`](qa/done/), decisions in [`docs/adr/`](docs/adr/).
@@ -120,8 +122,21 @@ package names (see [Tauri's prerequisites](https://v2.tauri.app/start/prerequisi
 
    The installers land in `src-tauri/target/release/bundle/appimage/` and `.../bundle/deb/`.
    Run the AppImage directly (`chmod +x` it first), or install the `.deb` with
-   `sudo apt install ./MemeForge_*.deb`. For development, `npm run tauri dev` opens the
+   `sudo apt install ./Make-A-Meme_*.deb`. For development, `npm run tauri dev` opens the
    desktop window.
 
 If the window opens blank or flickers, usually on NVIDIA graphics, start it with
 `WEBKIT_DISABLE_DMABUF_RENDERER=1`. That's a known issue with the WebKitGTK engine Linux uses.
+
+## Licence
+
+Make-A-Meme is free and open source under the [MIT License](LICENSE): use it, copy it, fork it,
+change it, sell it, bundle it, as long as the licence notice stays with copies of the code
+(see [ADR 8](docs/adr/0008-name-and-licence.md)).
+
+Things it includes keep their own licences:
+
+- **Anton**, the bundled meme font: SIL Open Font License 1.1,
+  [`public/licenses/Anton-OFL.txt`](public/licenses/Anton-OFL.txt), which also ships inside the app.
+- **The README's screenshots** show a photo under CC BY 4.0; see
+  [`docs/screenshots/CREDITS.md`](docs/screenshots/CREDITS.md).

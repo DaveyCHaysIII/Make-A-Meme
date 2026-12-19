@@ -273,5 +273,5 @@ export function installTestHooks(editor: Editor): void {
       return { width: d.width, height: d.height, data: Array.from(d.data) };
     },
   };
-  (window as unknown as { __memeforge: TestHooks }).__memeforge = hooks;
+  (window as unknown as { __makeAMeme: TestHooks }).__makeAMeme = hooks;
 }

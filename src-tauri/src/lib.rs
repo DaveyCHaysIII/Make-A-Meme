@@ -1,4 +1,4 @@
-//! Native side of MemeForge. Kept deliberately small: file dialogs, clipboard
+//! Native side of Make-A-Meme. Kept deliberately small: file dialogs, clipboard
 //! and filesystem access land here in M6, and the installed fonts are listed here (M5).
 //! All image and text drawing happens in the webview.
 
@@ -12,7 +12,7 @@ use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 /// Only used where native drag-and-drop is on (Linux, see tauri.linux.conf.json): there
 /// WebKitGTK gives the page no file data for a desktop drop, so the page reads the
 /// files through `read_dropped_file` instead.
-const FILES_DROPPED: &str = "memeforge://files-dropped";
+const FILES_DROPPED: &str = "make-a-meme://files-dropped";
 
 /// The paths the user has dropped this session. `read_dropped_file` reads only these, so
 /// the page can't use it to read arbitrary files.
@@ -142,7 +142,7 @@ pub fn run() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running MemeForge");
+        .expect("error while running Make-A-Meme");
 }
 
 #[cfg(test)]
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn reads_only_dropped_files() {
-        let dir = std::env::temp_dir().join(format!("memeforge-drop-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("make-a-meme-drop-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let dropped_path = dir.join("dropped.png");
         let other_path = dir.join("other.png");
@@ -198,14 +198,14 @@ mod tests {
 
     #[test]
     fn reports_a_missing_dropped_file() {
-        let path = std::env::temp_dir().join("memeforge-drop-test-missing.png");
+        let path = std::env::temp_dir().join("make-a-meme-drop-test-missing.png");
         let dropped: HashSet<PathBuf> = [path.clone()].into();
         assert!(read_if_dropped(&dropped, &path, 1024).is_err());
     }
 
     #[test]
     fn refuses_an_oversized_dropped_file() {
-        let path = std::env::temp_dir().join(format!("memeforge-drop-test-big-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("make-a-meme-drop-test-big-{}.png", std::process::id()));
         std::fs::write(&path, [0u8; 16]).unwrap();
         let dropped: HashSet<PathBuf> = [path.clone()].into();
         assert!(read_if_dropped(&dropped, &path, 8).unwrap_err().contains("too large"));

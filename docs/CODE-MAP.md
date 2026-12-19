@@ -1,6 +1,6 @@
 # Code map: a reading guide
 
-A guided route through MemeForge's code for someone who knows JavaScript. It says what
+A guided route through Make-A-Meme's code for someone who knows JavaScript. It says what
 to read, in what order, and what to look for. [`ARCHITECTURE.md`](ARCHITECTURE.md) is the
 reference for how the parts fit; this is the route through them.
 

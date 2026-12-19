@@ -3,7 +3,7 @@
 Status: accepted
 
 ## Context
-MemeForge is a Windows desktop app that must start fast and stay smooth on 4K canvases. It is
+Make-A-Meme is a Windows desktop app that must start fast and stay smooth on 4K canvases. It is
 built mostly by AI agents working in Linux containers, and they need to see what they built.
 
 ## Decision

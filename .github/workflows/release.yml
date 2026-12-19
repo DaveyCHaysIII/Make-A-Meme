@@ -88,5 +88,5 @@ jobs:
           mapfile -t files < <(find bundles -type f)
           printf '%s\n' "${files[@]}"
           gh release create "$version" "${files[@]}" \
-            --target "$GITHUB_SHA" --title "MemeForge $version" \
+            --target "$GITHUB_SHA" --title "Make-A-Meme $version" \
             --notes-file qa-notes.md --generate-notes

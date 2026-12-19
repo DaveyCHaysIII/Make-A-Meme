@@ -9,7 +9,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
   const layer = editor.selectedLayer;
   return (
     <header class="toolbar" data-testid="toolbar">
-      <div class="brand">MemeForge</div>
+      <div class="brand">Make-A-Meme</div>
       <div class="tools" role="toolbar" aria-label="Tools">
         {TOOLS.map((t) => (
           <button
