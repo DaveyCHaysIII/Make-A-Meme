@@ -1,4 +1,4 @@
-# QA: the app is renamed Make-A-Meme  (PR #<number>)
+# QA: the app is renamed Make-A-Meme  (PR #63)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
