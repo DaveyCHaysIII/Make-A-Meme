@@ -9,7 +9,7 @@ icon doesn't change yet: the new one comes from the owner later.
 
 - [ ] On the release page, look at the installer names → `Make-A-Meme_<version>_x64-setup.exe` and `Make-A-Meme_<version>_x64_en-US.msi`; nothing is called MemeForge
 - [ ] Install the new build without uninstalling MemeForge first → it installs as a separate app: the Start menu has both **Make-A-Meme** and **MemeForge**
-- [ ] Open Make-A-Meme → the window title says `Make-A-Meme <version> (dev-<sha>)`, and the tool bar's top-left says **Make-A-Meme**
+- [ ] Open Make-A-Meme → the window title says `Make-A-Meme <version> (dev-<sha>)`, and the tool bar's top-left says **Make-A-Meme** in the meme font (Anton)
 - [ ] Hover over its taskbar button → it says Make-A-Meme
 - [ ] Resize the Files or Layers panel, close the app and open it again → the panel keeps its new width (the width you'd set in MemeForge isn't carried over; that's expected)
 - [ ] Drag an image file onto the window → it opens, as before (the drop event was renamed)

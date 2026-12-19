@@ -30,8 +30,12 @@ export function rings(size: number): RawImage {
   return { width: size, height: size, data };
 }
 
-export async function openApp(page: Page): Promise<void> {
-  await page.goto("/");
+/**
+ * Opens the app and waits until it's ready. `waitUntil: "domcontentloaded"` doesn't wait for
+ * the page's fonts, for tests that hold a font back (the tool bar's app name uses Anton).
+ */
+export async function openApp(page: Page, opts: { waitUntil?: "load" | "domcontentloaded" } = {}): Promise<void> {
+  await page.goto("/", { waitUntil: opts.waitUntil ?? "load" });
   await expect(page.getByTestId("status")).toHaveAttribute("data-gl", "ok");
   // The status bar is drawn before the keyboard shortcuts are attached; a Ctrl+O sent in
   // between was lost and the test timed out waiting for the file dialog.
