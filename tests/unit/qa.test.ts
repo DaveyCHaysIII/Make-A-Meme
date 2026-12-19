@@ -181,3 +181,15 @@ describe("1.0 needs Linux QA (gate 2)", () => {
     expect(needsLinuxQa("v1.0.0")).toBe(true);
   });
 });
+
+describe("a Linux-only checklist (the 1.0 backfill)", () => {
+  const backfill = "# QA: Backfill\n## Linux (optional)\n**Group**\n- [ ] a step\n";
+  it("doesn't block a release before 1.0 and says it stays pending", () => {
+    const r = checkQaComplete([file("qa/pending/b.md", backfill)], { version: "0.4.0", done: [] });
+    expect(r.ok).toBe(true);
+    expect(r.messages.join("\n")).toContain("stays here until they're ticked");
+  });
+  it("blocks 1.0 until ticked", () => {
+    expect(checkQaComplete([file("qa/pending/b.md", backfill)], { version: "1.0.0", done: [] }).ok).toBe(false);
+  });
+});

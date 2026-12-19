@@ -162,7 +162,7 @@ export function checkQaComplete(
     }
     const without = all.filter((f) => !isCodeReview(f) && !f.sections.some((s) => /linux/i.test(s.name ?? "")));
     if (without.length > 0) {
-      messages.push(`NOTE no Linux section (from before the Linux builds, or not needed): ${without.map((f) => f.path).join(", ")}`);
+      messages.push(`NOTE no Linux section (from before the Linux builds; see qa/pending/linux-backfill-1-0.md): ${without.map((f) => f.path).join(", ")}`);
     }
   }
 
@@ -174,7 +174,8 @@ export function checkQaComplete(
       for (const t of open) messages.push(`  line ${t.line}: ${t.text}`);
     } else {
       const required = f.tasks.filter((t) => !t.optional).length;
-      messages.push(`${f.path}: all ${required} required task(s) checked. Move it to ${DONE_DIR}.`);
+      if (required === 0 && openLinux(f).length > 0) messages.push(`${f.path}: Linux tasks only; it stays here until they're ticked.`);
+      else messages.push(`${f.path}: all ${required} required task(s) checked. Move it to ${DONE_DIR}.`);
     }
     for (const s of f.sections.filter((x) => x.optional && x.tasks.length > 0)) {
       const blocks = linux && /linux/i.test(s.name ?? "");
