@@ -55,6 +55,9 @@ ticked too, so 1.0 ships with both builds feature-tested. That includes the Linu
 earlier releases left unticked. A step that can't be done on the owner's Linux machine (for
 example the `.deb` steps on a non-Debian distro) is waived the usual way, with its reason.
 Releases before 1.0 keep Linux QA optional.
+The `qa-complete` check enforces it: from version 1.0 in `package.json`, it fails while any
+Linux task in `qa/done/` or `qa/pending/` is unticked, and it lists the checklists that have
+no Linux section (those from before the Linux builds) for the owner to decide on.
 
 **Automated checks always block.** Optional means only the manual QA. The Linux build is a
 required CI check like the Windows one, and a release is published only when both
