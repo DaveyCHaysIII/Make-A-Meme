@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { checkQaAttached, checkQaComplete, isPendingQaPath, newlyTicked, PENDING_DIR, qaReport, type GateResult } from "./qa-lib";
+import { checkQaAttached, checkQaComplete, DONE_DIR, isPendingQaPath, newlyTicked, PENDING_DIR, qaReport, type GateResult } from "./qa-lib";
 
 function git(...args: string[]): string {
   return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -50,14 +50,19 @@ function attached(): never {
   report("QA tasks attached", result);
 }
 
-function complete(): never {
-  const files = existsSync(PENDING_DIR)
-    ? readdirSync(PENDING_DIR).map((name) => {
-        const path = join(PENDING_DIR, name).replace(/\\/g, "/");
+function readDir(dir: string): { path: string; content: string }[] {
+  return existsSync(dir)
+    ? readdirSync(dir).map((name) => {
+        const path = join(dir, name).replace(/\\/g, "/");
         return { path, content: readFileSync(path, "utf8") };
       })
     : [];
-  report("QA complete", checkQaComplete(files));
+}
+
+function complete(): never {
+  // From 1.0 on, Linux QA is required too, in qa/done as well (docs/WORKFLOW.md).
+  const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+  report("QA complete", checkQaComplete(readDir(PENDING_DIR), { version, done: readDir(DONE_DIR) }));
 }
 
 /**

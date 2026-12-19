@@ -6,7 +6,8 @@
  * Gate 2 (dev -> main):     no qa/pending/*.md file may have an unchecked required task.
  *
  * Tasks under a "## ... (optional)" heading (such as "## Linux (optional)") are optional:
- * they never block a gate, but the release notes report how far they got. A
+ * they never block a gate, but the release notes report how far they got. The exception
+ * is version 1.0 and later: every checklist's Linux section, in qa/done too, must be ticked. A
  * "Tested on: ..." line records the machine a section was checked on.
  */
 
@@ -124,11 +125,46 @@ export function checkQaAttached(changed: { path: string; content: string }[]): G
   return { ok, messages };
 }
 
-/** Gate 2. `pending` = every file currently under qa/pending/. */
-export function checkQaComplete(pending: { path: string; content: string }[]): GateResult {
+/** True for versions from 1.0 on, which need Linux QA too (docs/WORKFLOW.md). */
+export function needsLinuxQa(version: string): boolean {
+  const major = Number(/^v?(\d+)\./.exec(version)?.[1] ?? NaN);
+  return major >= 1;
+}
+
+/** Tasks under a Linux heading not yet ticked (a waived task is ticked with its reason). */
+export function openLinux(f: QaFile): QaTask[] {
+  return f.sections.filter((s) => /linux/i.test(s.name ?? "")).flatMap((s) => s.tasks.filter((t) => !t.done));
+}
+
+/**
+ * Gate 2. `pending` = every file currently under qa/pending/. From version 1.0 on (`version`),
+ * `done` (every file under qa/done/) and `pending` must also have their Linux sections ticked.
+ */
+export function checkQaComplete(
+  pending: { path: string; content: string }[],
+  opts: { version?: string; done?: { path: string; content: string }[] } = {},
+): GateResult {
   const files = pending.filter((f) => isPendingQaPath(f.path)).map((f) => parseQaFile(f.path, f.content));
   const messages: string[] = [];
   let ok = true;
+  const linux = opts.version !== undefined && needsLinuxQa(opts.version);
+  if (linux) {
+    const done = (opts.done ?? []).filter((f) => f.path.endsWith(".md") && !f.path.endsWith("README.md"));
+    const all = [...done.map((f) => parseQaFile(f.path, f.content)), ...files];
+    const blocking = all.filter((f) => openLinux(f).length > 0);
+    if (blocking.length > 0) {
+      ok = false;
+      messages.push(`Version ${opts.version} needs Linux QA too: ${blocking.length} checklist(s) have unticked Linux tasks.`);
+      for (const f of blocking) {
+        messages.push(`${f.path}:`);
+        for (const t of openLinux(f)) messages.push(`  line ${t.line}: ${t.text}`);
+      }
+    }
+    const without = all.filter((f) => !isCodeReview(f) && !f.sections.some((s) => /linux/i.test(s.name ?? "")));
+    if (without.length > 0) {
+      messages.push(`NOTE no Linux section (from before the Linux builds; see qa/pending/linux-backfill-1-0.md): ${without.map((f) => f.path).join(", ")}`);
+    }
+  }
 
   for (const f of files) {
     const open = openRequired(f);
@@ -138,13 +174,15 @@ export function checkQaComplete(pending: { path: string; content: string }[]): G
       for (const t of open) messages.push(`  line ${t.line}: ${t.text}`);
     } else {
       const required = f.tasks.filter((t) => !t.optional).length;
-      messages.push(`${f.path}: all ${required} required task(s) checked. Move it to ${DONE_DIR}.`);
+      if (required === 0 && openLinux(f).length > 0) messages.push(`${f.path}: Linux tasks only; it stays here until they're ticked.`);
+      else messages.push(`${f.path}: all ${required} required task(s) checked. Move it to ${DONE_DIR}.`);
     }
     for (const s of f.sections.filter((x) => x.optional && x.tasks.length > 0)) {
-      messages.push(`  ${s.name} (optional, does not block): ${sectionStatus(s)}`);
+      const blocks = linux && /linux/i.test(s.name ?? "");
+      messages.push(`  ${s.name} (${blocks ? "required from 1.0" : "optional, does not block"}): ${sectionStatus(s)}`);
     }
   }
-  if (ok) messages.unshift(`QA complete: ${files.length} pending file(s), no unchecked required tasks.`);
+  if (ok) messages.unshift(`QA complete: ${files.length} pending file(s), no unchecked required tasks${linux ? ", Linux QA complete" : ""}.`);
   return { ok, messages };
 }
 

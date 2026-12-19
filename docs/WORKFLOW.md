@@ -49,6 +49,18 @@ ships, for Windows and Linux. The summary gives how many steps passed or were wa
 which machine. A section nobody ran reads "not tested". `npm run qa:check -- report --since
 <last tag>` prints the same summary locally.
 
+**Version 1.0 needs Linux QA too.** Decided by the owner on 2026-12-19: before the 1.0
+release (after M7), every checklist in `qa/done/` and `qa/pending/` has its Linux section
+ticked too, so 1.0 ships with both builds feature-tested. That includes the Linux sections
+earlier releases left unticked. A step that can't be done on the owner's Linux machine (for
+example the `.deb` steps on a non-Debian distro) is waived the usual way, with its reason.
+Releases before 1.0 keep Linux QA optional.
+The `qa-complete` check enforces it: from version 1.0 in `package.json`, it fails while any
+Linux task in `qa/done/` or `qa/pending/` is unticked, and it lists the checklists that have
+no Linux section (those from before the Linux builds). Those are covered by
+`qa/pending/linux-backfill-1-0.md`, which checks on Linux only what no later Linux checklist
+already does: steps that later checks use all the time, such as opening files, aren't repeated.
+
 **Automated checks always block.** Optional means only the manual QA. The Linux build is a
 required CI check like the Windows one, and a release is published only when both
 installers build.
