@@ -3,7 +3,7 @@
 Status: accepted (2026-12-13)
 
 ## Context
-MemeForge ships for Windows, with Linux builds whose QA is optional (see `docs/WORKFLOW.md`).
+Make-A-Meme ships for Windows, with Linux builds whose QA is optional (see `docs/WORKFLOW.md`).
 After M3b the owner asked whether to add a macOS release. Tauri can build one, but:
 
 - The owner has no Mac, so nobody can do QA on one. A build nobody has checked would be

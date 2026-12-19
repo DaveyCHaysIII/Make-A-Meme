@@ -6,9 +6,9 @@
 export const APP_VERSION: string = __APP_VERSION__;
 export const APP_BUILD: string = __APP_BUILD__;
 
-/** "MemeForge 0.2.0", or "MemeForge 0.2.0 (dev-7e18f54)" for a dev build. */
+/** "Make-A-Meme 0.2.0", or "Make-A-Meme 0.2.0 (dev-7e18f54)" for a dev build. */
 export function appTitle(version: string = APP_VERSION, build: string = APP_BUILD): string {
-  return build ? `MemeForge ${version} (${build})` : `MemeForge ${version}`;
+  return build ? `Make-A-Meme ${version} (${build})` : `Make-A-Meme ${version}`;
 }
 
 /** Short form for the status bar: "v0.2.0" or "v0.2.0 · dev-7e18f54". */

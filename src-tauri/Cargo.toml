@@ -1,12 +1,13 @@
 [package]
-name = "memeforge"
+name = "make-a-meme"
 version = "0.3.0"
 description = "A fast meme-compositing editor"
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 
 [lib]
-name = "memeforge_lib"
+name = "make_a_meme_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

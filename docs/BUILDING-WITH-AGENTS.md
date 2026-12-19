@@ -1,6 +1,6 @@
-# Building MemeForge with AI agents
+# Building Make-A-Meme with AI agents
 
-MemeForge is written mostly by AI coding agents (Claude Code). The owner decides what gets
+Make-A-Meme is written mostly by AI coding agents (Claude Code). The owner decides what gets
 built, checks every feature by hand on real machines, reads the code, and merges. This page
 is how that works, and how the process has changed as we found its gaps.
 

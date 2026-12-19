@@ -42,7 +42,7 @@ export function hooks(page: Page) {
   const call = <K extends keyof TestHooks>(name: K, ...args: Parameters<TestHooks[K]>) =>
     page.evaluate(
       ([n, a]) => {
-        const h = (window as unknown as { __memeforge: Record<string, (...x: unknown[]) => unknown> }).__memeforge;
+        const h = (window as unknown as { __makeAMeme: Record<string, (...x: unknown[]) => unknown> }).__makeAMeme;
         return h[n as string]!(...(a as unknown[]));
       },
       [name, args] as const,

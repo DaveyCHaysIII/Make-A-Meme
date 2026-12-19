@@ -1,4 +1,4 @@
-# MemeForge spec (MVP)
+# Make-A-Meme spec (MVP)
 
 ## Context
 Photoshop costs a subscription, GIMP is hard to remember, Aseprite is built for pixel art, and Paint has no layers. The goal is a **quick meme-making tool**, not a full editor: import or paste several images, mask and adjust them, add meme text, then export or copy the result. A second goal is to show **agentic software development**, so the repo, its process docs and its PR history are part of what we deliver. There are no services, no APIs and no AI-generated images. Agents write the tooling.
