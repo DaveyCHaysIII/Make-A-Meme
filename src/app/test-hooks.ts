@@ -12,6 +12,9 @@ import type { BrushSettings } from "./painting";
 import { PaintImage } from "../render/paint-image";
 import { newId } from "./images";
 import { addBrowserFont, addBrowserFontFile } from "../platform/fonts";
+import { answerNextSave } from "../platform/save";
+import { encodeImage } from "./export";
+import type { ExportFormat } from "./export-encode";
 
 export interface RawImage {
   width: number;
@@ -108,6 +111,12 @@ export interface TestHooks {
   textEditing(): boolean;
   /** How many times the font list has been read. */
   fontReads(): number;
+  /** Browser build: the name the next Save "dialog" picks, or null to cancel it. */
+  answerNextSave(name: string | null): void;
+  /** Adds a layer of random pixels made in the page (big images are too slow to send). */
+  addNoiseLayer(width: number, height: number, name: string): string;
+  /** Times reading the canvas back and encoding it, as Copy and Save do. */
+  timeExport(format: ExportFormat): Promise<{ readMs: number; encodeMs: number; bytes: number }>;
   /**
    * Picks each font in turn, as fast as clicks in the picker, then waits until all of them
    * have loaded.
@@ -241,6 +250,44 @@ export function installTestHooks(editor: Editor): void {
     },
     fontReads() {
       return editor.text.fonts.reads;
+    },
+    answerNextSave(name) {
+      answerNextSave(name);
+    },
+    addNoiseLayer(width, height, name) {
+      const data = new Uint8Array(width * height * 4);
+      const words = new Uint32Array(data.buffer);
+      let x = 0x9e3779b9;
+      for (let i = 0; i < words.length; i++) {
+        // xorshift32 with opaque alpha: fast, and as hard to compress as a photo gets.
+        x ^= x << 13;
+        x ^= x >>> 17;
+        x ^= x << 5;
+        words[i] = (x | 0xff000000) >>> 0;
+      }
+      const id = newId("layer");
+      editor.history.execute(
+        addLayerCommand({
+          kind: "image",
+          id,
+          name,
+          imageId: editor.images.add({ width, height, data }),
+          width,
+          height,
+          visible: true,
+          opacity: 1,
+          blendMode: "normal",
+          transform: { x: editor.doc.width / 2, y: editor.doc.height / 2, scaleX: 1, scaleY: 1, rotation: 0 },
+        }),
+      );
+      return id;
+    },
+    async timeExport(format) {
+      const t0 = performance.now();
+      const pixels = editor.compositor.readPixels(editor.doc);
+      const t1 = performance.now();
+      const blob = await encodeImage(pixels, format);
+      return { readMs: t1 - t0, encodeMs: performance.now() - t1, bytes: blob.size };
     },
     async pickFonts(families) {
       for (const font of families) editor.text.setStyle({ font }, true);

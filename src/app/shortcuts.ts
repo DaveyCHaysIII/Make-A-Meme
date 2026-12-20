@@ -10,6 +10,9 @@ export interface Shortcut {
 /** Shown in tooltips and, later, the shortcut sheet. */
 export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Ctrl+O", action: "Open images" },
+  { keys: "Ctrl+V", action: "Paste an image as a layer" },
+  { keys: "Ctrl+C / Ctrl+Shift+C", action: "Copy the finished meme" },
+  { keys: "Ctrl+S", action: "Save as PNG or JPEG" },
   { keys: "Ctrl+Z", action: "Undo" },
   { keys: "Ctrl+Y / Ctrl+Shift+Z", action: "Redo" },
   { keys: "Ctrl+0", action: "Fit to window" },
@@ -48,6 +51,15 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       if (key === "o") {
         handled();
         if (!e.repeat) void editor.openFiles();
+      } else if (key === "v" && !e.shiftKey) {
+        handled();
+        if (!e.repeat) void editor.paste();
+      } else if (key === "c") {
+        handled();
+        if (!e.repeat) void editor.copyImage();
+      } else if (key === "s" && !e.shiftKey) {
+        handled();
+        if (!e.repeat) void editor.save();
       } else if (key === "z" && !e.shiftKey) {
         handled();
         if (!isDragging()) editor.undo();

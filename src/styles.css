@@ -297,6 +297,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 
 .zoom { display: inline-flex; align-items: center; gap: 6px; }
 .zoom > span { min-width: 42px; text-align: right; }
+.actions { display: inline-flex; align-items: center; gap: 6px; }
 
 .link { padding: 0 4px; border: none; background: none; color: var(--text); cursor: pointer; border-radius: 3px; }
 .link:hover { background: var(--panel-2); }

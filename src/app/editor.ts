@@ -26,6 +26,11 @@ import {
   type LayerPatch,
 } from "../model/document";
 import { pickImageFiles } from "../platform/files";
+import { readClipboard, writeClipboardImage } from "../platform/clipboard";
+import { pickSavePath, writeSavedFile } from "../platform/save";
+import { formatOfName } from "./export-encode";
+import { encodeImage } from "./export";
+import type { RgbaImage } from "../render/pixels";
 import { Compositor, type CompositeOptions } from "../render/compositor";
 import { centered, clampZoom, fitView, screenToDoc, zoomAt, type ViewState } from "../render/view";
 import { ScreenRenderer } from "../render/viewport";
@@ -39,7 +44,7 @@ import { removeFileCommand } from "../commands/file-commands";
 import { keptBounds, MAX_FEATHER } from "../model/cutout";
 import { FileLibrary, makeThumbnail, type FileEntry } from "./files";
 import { cropSource, ImageStore, MAX_IMPORT_SIDE, newId } from "./images";
-import { importToLibrary, type ImportResult } from "./import";
+import { importToLibrary, type ImportResult, type PastedPixels } from "./import";
 import { PaintImage } from "../render/paint-image";
 import { JpegFilter } from "./jpeg";
 import { TextEditing } from "./text-editing";
@@ -98,6 +103,8 @@ export class Editor {
   private lastDocSize = "0x0";
   private frame = 0;
   private picking = false;
+  /** A paste, copy or save is under way: another waits for it rather than racing it. */
+  private exchanging = false;
   private syncing = false;
   private _message = "";
   private renderError = "";
@@ -350,7 +357,7 @@ export class Editor {
    * centred on `place.at` (a document point) or on the canvas. Without it, only the first
    * file is placed, and only if the canvas is empty.
    */
-  async import(files: readonly File[], place?: { at?: { x: number; y: number } }): Promise<ImportResult> {
+  async import(files: readonly (File | PastedPixels)[], place?: { at?: { x: number; y: number } }): Promise<ImportResult> {
     if (files.length === 0) return { added: [], failed: [] };
     this._message = "";
     const result = await importToLibrary(files, this.files, this.images, this.maxImportSide, () => this.emit());
@@ -359,6 +366,84 @@ export class Editor {
     else if (isEmpty(this.doc) && result.added[0]) this.placeFiles([result.added[0]]);
     this.emit();
     return result;
+  }
+
+  // ---- clipboard and saving ----------------------------------------------------------
+
+  /**
+   * Ctrl+V: an image (or image files copied in the file manager) is added to the Files
+   * panel and placed as a new layer, centred; on an empty canvas it becomes the canvas.
+   * Text is never pasted here: only a text box being edited takes it (#66).
+   */
+  async paste(): Promise<void> {
+    await this.exchange("paste", async () => {
+      const content = await readClipboard();
+      if (content.kind === "none") {
+        this.setMessage("Nothing to paste: copy an image first");
+        return;
+      }
+      const items = content.kind === "pixels" ? [{ name: "Pasted image", pixels: content.image }] : content.files;
+      const result = await this.import(items, {});
+      if (result.added.length && !result.failed.length) this.setMessage(result.added.length === 1 ? "Pasted an image" : `Pasted ${result.added.length} images`);
+    });
+  }
+
+  /** Ctrl+C: puts the finished meme on the clipboard, at canvas size. */
+  async copyImage(): Promise<void> {
+    await this.exchange("copy", async () => {
+      const pixels = await this.exportPixels();
+      if (!pixels) return;
+      await writeClipboardImage(pixels, () => encodeImage(pixels, "png"));
+      this.setMessage(`Copied the meme (${pixels.width} × ${pixels.height})`);
+    });
+  }
+
+  /** Ctrl+S: saves the finished meme as PNG or JPEG, by the extension picked in the Save dialog. */
+  async save(): Promise<void> {
+    await this.exchange("save", async () => {
+      if (isEmpty(this.doc)) {
+        this.setMessage("Nothing to save yet: open an image first");
+        return;
+      }
+      const path = await pickSavePath("meme.png");
+      if (!path) return;
+      const pixels = await this.exportPixels();
+      if (!pixels) return;
+      const written = await writeSavedFile(path, await encodeImage(pixels, formatOfName(path)));
+      this.setMessage(`Saved ${written.split(/[\\/]/).pop() ?? written}`);
+    });
+  }
+
+  private async exchange(what: string, run: () => Promise<void>): Promise<void> {
+    if (this.exchanging) return;
+    this.exchanging = true;
+    try {
+      await run();
+    } catch (err) {
+      this.setMessage(`Couldn't ${what}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.exchanging = false;
+    }
+  }
+
+  /**
+   * The finished meme as straight-alpha pixels at canvas size, drawn without view aids.
+   * Waits for layers whose JPEG-ify is still being made, so the export has it too.
+   */
+  private async exportPixels(): Promise<RgbaImage | null> {
+    if (isEmpty(this.doc)) {
+      this.setMessage("Nothing to copy yet: open an image first");
+      return null;
+    }
+    let pixels = this.compositor.readPixels(this.doc);
+    for (let i = 0; i < 3 && !this.jpeg.idle; i++) {
+      await this.jpeg.settled();
+      pixels = this.compositor.readPixels(this.doc);
+    }
+    // readPixels composited without view aids; draw the view again.
+    this.composited = null;
+    this.requestRender();
+    return pixels;
   }
 
   /** Selects a Files panel entry (and no layer), so Delete removes it. */

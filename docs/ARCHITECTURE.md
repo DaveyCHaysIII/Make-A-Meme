@@ -23,8 +23,9 @@ src/
   app/        Editor (state + actions: history, files, selection, tool, view, preview),
               painting (runs strokes, makes their undo steps), canvas-input (wheel zoom,
               pan, routing drags to tools, drops), shortcuts.
-  platform/   File, dialog and clipboard access. Browser APIs where they work in WebView2;
-              Tauri calls added only when needed.
+  platform/   File, dialog, clipboard and save access. Browser APIs where they work in
+              WebView2; Tauri calls added only when needed. clipboard.ts and save.ts have a
+              browser version (async Clipboard API, a download) so Playwright tests them.
 src-tauri/    Rust: OS integration only.
 scripts/      Repo tooling (QA gates).
 tests/unit    Vitest: model, commands, pixel math (CPU reference implementations).
@@ -119,7 +120,22 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
 - `ScreenRenderer` (`src/render/viewport.ts`) draws the result to the window over a
   checkerboard, inside the neutral surround.
 - Export renders the same document at full resolution into an offscreen framebuffer and reads
-  the pixels back.
+  the pixels back (`Compositor.readPixels`), without view aids, after waiting for any
+  JPEG-ify still being made. Copy and Save share this (`Editor.exportPixels`).
+- Encoding (`src/app/export-encode.ts`, in a worker by `export.ts`, on the main thread where
+  a worker can't draw): an opaque meme is a PNG from the canvas's own encoder, which is fast
+  and exact when nothing is transparent; one with transparency goes through our PNG encoder
+  (Sub filter, zlib via `CompressionStream`), which keeps exact straight alpha. JPEG is
+  always 90% quality, flattened over white first. A 4K export is timed by a Playwright test.
+- Clipboard and saving (`src/platform/clipboard.ts`, `save.ts`; Rust `clipboard.rs`,
+  `save.rs`). In the app, raw RGBA goes to Rust over raw IPC (width and height in headers)
+  and `arboard` puts it on the system clipboard: PNG and DIBV5 on Windows, PNG on X11 and
+  Wayland. One clipboard object lives as long as the app, because on Linux the app itself
+  serves what it copied. Pasting reads an image first, then a list of copied files, which
+  go through the same import as dropped files. Save asks Rust for a path (the system Save
+  dialog), and the extension picked decides PNG or JPEG; Rust writes only the path that
+  dialog returned, once. Ctrl+V with only text does nothing unless a text box is being
+  edited (#66).
 - Text layers (`src/render/text.ts`) are drawn with Canvas 2D into an RGBA image whenever
   their text or style changes: the outline is a stroke with round joins drawn under the
   fill. The layer stores that image's id and size like an image layer does, so the

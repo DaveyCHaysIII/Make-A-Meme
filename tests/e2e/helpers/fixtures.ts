@@ -79,6 +79,9 @@ export function hooks(page: Page) {
     fontReads: () => call("fontReads"),
     installFontWhileOpen: (family: string, base64: string) => call("installFontWhileOpen", family, base64),
     pickFonts: (families: string[]) => call("pickFonts", families),
+    answerNextSave: (name: string | null) => call("answerNextSave", name),
+    addNoiseLayer: (w: number, h: number, name: string) => call("addNoiseLayer", w, h, name),
+    timeExport: (format: "png" | "jpeg") => call("timeExport", format),
   };
 }
 
