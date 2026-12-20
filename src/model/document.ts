@@ -119,6 +119,19 @@ export function removeLayer(doc: Doc, id: LayerId): Doc {
   return { ...doc, layers: [...doc.layers.slice(0, i), ...doc.layers.slice(i + 1)] };
 }
 
+/**
+ * A document whose last layer has gone goes back to the empty start (0 × 0), so the next
+ * image placed becomes the canvas again (owner's decision, #70). Others are unchanged.
+ */
+export function emptyIfNoLayers(doc: Doc): Doc {
+  return doc.layers.length === 0 && !isEmpty(doc) ? { ...doc, width: 0, height: 0 } : doc;
+}
+
+/** `doc` with the canvas size of `size`: for undoing emptyIfNoLayers. */
+export function withSize(doc: Doc, size: { readonly width: number; readonly height: number }): Doc {
+  return doc.width === size.width && doc.height === size.height ? doc : { ...doc, width: size.width, height: size.height };
+}
+
 /** Moves a layer to `index` in the bottom-to-top order. */
 export function moveLayer(doc: Doc, id: LayerId, index: number): Doc {
   const from = layerIndex(doc, id);
