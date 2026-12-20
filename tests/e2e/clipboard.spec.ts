@@ -234,8 +234,14 @@ test("a 4K meme exports in well under a second, opaque or with transparency", as
   const ms = (t: { readMs: number; encodeMs: number }) => Math.round(t.readMs + t.encodeMs);
   console.log(`4K export: opaque PNG ${ms(png)} ms, JPEG ${ms(jpeg)} ms, transparent PNG ${ms(clear)} ms (read ${Math.round(png.readMs)} ms)`);
   expect(png.bytes).toBeGreaterThan(3840 * 2160);
-  // The target is 500 ms on the owner's PC; CI's software GPU and small CPUs are slower.
-  expect(ms(png)).toBeLessThan(2000);
-  expect(ms(jpeg)).toBeLessThan(2000);
-  expect(ms(clear)).toBeLessThan(2000);
+  // The target is 500 ms on the owner's PC (a QA step). CI machines vary by 3× or more in
+  // speed, so a fixed limit fails on a slow runner. Instead each export is compared with
+  // reading the canvas back on the same machine: measured, encoding adds 2–3 read-backs'
+  // worth (opaque) and about 3 (transparent). A slower encoder would break this on any
+  // machine; the fixed ceiling catches a hang.
+  const budget = Math.max(6 * png.readMs, 500);
+  expect(ms(png)).toBeLessThan(budget);
+  expect(ms(jpeg)).toBeLessThan(budget);
+  expect(ms(clear)).toBeLessThan(budget);
+  expect(ms(clear)).toBeLessThan(15_000);
 });
