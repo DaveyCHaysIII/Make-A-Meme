@@ -1,4 +1,4 @@
-# QA: Paste, copy and save (M6)  (PR #<number>)
+# QA: Paste, copy and save (M6)  (PR #67)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
