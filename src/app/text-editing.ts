@@ -454,9 +454,12 @@ export class TextEditing {
     const layout = rendered.layout;
     // Text that wraps at the canvas width and just got wider stays on the canvas: it is
     // moved sideways rather than running off an edge, like a text box in a slide editor.
+    // Text the user has already put past an edge is left where they put it.
     if (layer.maxWidth !== undefined && layer.boxWidth === undefined && layer.width > before.width) {
       const { width, height } = this.editor.doc;
-      const transform = keepInsideX(layer.transform, layer.width, width, textMargin(width, height));
+      const margin = textMargin(width, height);
+      const wasInside = keepInsideX(before.transform, before.width, width, margin) === before.transform;
+      const transform = wasInside ? keepInsideX(layer.transform, layer.width, width, margin) : layer.transform;
       if (transform !== layer.transform) layer = { ...layer, transform };
     }
     s.layer = layer;

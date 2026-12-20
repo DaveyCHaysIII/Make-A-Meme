@@ -241,6 +241,19 @@ test("text near an edge moves inward as it grows (#74)", async ({ page }) => {
   expect(l.transform.x - l.width / 2).toBeGreaterThanOrEqual(8.5);
 });
 
+test("text the user put past an edge stays there when it is edited (#74)", async ({ page }) => {
+  const api = hooks(page);
+  await api.addTextLayer({ text: "edge", maxWidth: 382, style: { size: 40 }, transform: { x: 395, y: 150, scaleX: 1, scaleY: 1, rotation: 0 } });
+  await page.keyboard.press("t");
+  await clickDoc(page, 390, 150);
+  await expect(page.getByTestId("text-editor")).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type("s");
+  await page.keyboard.press("Escape");
+  const l = (await textLayer(page, "edges"))!;
+  expect(l.transform.x + l.width / 2).toBeGreaterThan(W);
+});
+
 test("dragging a corner with the Move tool changes the font size, drawn sharp", async ({ page }) => {
   const api = hooks(page);
   await api.addTextLayer({ text: "BIG", style: { size: 40 }, transform: { x: 150, y: 120, scaleX: 1, scaleY: 1, rotation: 0 } });
