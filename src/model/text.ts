@@ -95,9 +95,10 @@ export function defaultMetrics(size: number): FontMetrics {
 
 /**
  * Lays out `text` into lines. With `boxWidth`, lines wrap at spaces to fit it (a word too
- * long for the box is broken where it must be), and the layer is the box's width. Without
- * it, only line breaks in the text start new lines and the layer is as wide as the
- * widest line. Spaces at the end of a wrapped line don't count towards its width.
+ * long for the box is broken where it must be), and the layer is the box's width. With
+ * `maxWidth` instead, lines wrap the same way but the layer is as wide as its widest line.
+ * With neither, only line breaks in the text start new lines and the layer is as wide as
+ * the widest line. Spaces at the end of a wrapped line don't count towards its width.
  *
  * Lines are placed as CSS places them (the font's ascent and descent centred in each
  * line), so a text box with the same font, line height and padding shows the same lines
@@ -109,9 +110,11 @@ export function layoutText(
   measure: MeasureText,
   boxWidth?: number,
   metrics: FontMetrics = defaultMetrics(style.size),
+  maxWidth?: number,
 ): TextLayout {
   const pad = Math.ceil(style.outlineWidth / 2) + Math.ceil(style.size * 0.08);
-  const inner = boxWidth === undefined ? Infinity : Math.max(1, boxWidth - 2 * pad);
+  const wrapAt = boxWidth ?? maxWidth;
+  const inner = wrapAt === undefined ? Infinity : Math.max(1, wrapAt - 2 * pad);
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) lines.push(...wrap(paragraph, inner, measure));
 
@@ -229,6 +232,25 @@ export function placePoint(
 }
 
 const NAME_LENGTH = 32;
+
+/**
+ * `t` moved sideways, as little as possible, so a `width`-wide unrotated layer lies within
+ * `margin` of the canvas's left and right edges (or is centred, if it's wider than that).
+ * Rotated layers are returned as they are.
+ */
+export function keepInsideX(t: Transform, width: number, docWidth: number, margin: number): Transform {
+  if (t.rotation !== 0) return t;
+  const half = (width * Math.abs(t.scaleX)) / 2;
+  const lo = margin + half;
+  const hi = docWidth - margin - half;
+  const x = lo > hi ? docWidth / 2 : Math.min(hi, Math.max(lo, t.x));
+  return x === t.x ? t : { ...t, x };
+}
+
+/** How far text placed with a click stays from the canvas's sides, like captions. */
+export function textMargin(docWidth: number, docHeight: number): number {
+  return captionPreset(docWidth, docHeight).margin;
+}
 
 /** A text layer's automatic name: its first line, shortened. */
 export function textLayerName(text: string): string {

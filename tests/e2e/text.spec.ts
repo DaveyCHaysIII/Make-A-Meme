@@ -204,6 +204,43 @@ test("a long caption wraps inside its box and keeps its size", async ({ page }) 
   expect(Math.abs(long.y - short.y)).toBeLessThan(1);
 });
 
+test("text placed with a click wraps inside the canvas and stays on it (#74)", async ({ page }) => {
+  const api = hooks(page);
+  const margin = 9; // 3% of the shorter side
+  await page.keyboard.press("t");
+  // Near the left edge, so the growing text has to move inward to stay on the canvas.
+  await clickDoc(page, 60, 100);
+  await page.keyboard.type("hi");
+  await page.keyboard.press("Escape");
+  const short = (await textLayer(page, "hi"))!;
+  // Short text is only as wide as itself, and has no fixed box.
+  expect(short.width).toBeLessThan(120);
+  expect(short.boxWidth).toBeUndefined();
+  await clickDoc(page, 200, 220);
+  await expect(page.getByTestId("text-editor")).toBeFocused();
+  // A long paste, typed in one go.
+  await page.keyboard.insertText("when the meme is so long that it would never fit on one line of the picture at all");
+  await page.keyboard.press("Escape");
+  const name = (await api.layerNames())[2]!;
+  const long = (await textLayer(page, name))!;
+  expect(long.width).toBeLessThanOrEqual(W - 2 * margin);
+  expect(long.height).toBeGreaterThan(short.height * 2.5);
+  expect(long.transform.x - long.width / 2).toBeGreaterThanOrEqual(margin - 0.5);
+  expect(long.transform.x + long.width / 2).toBeLessThanOrEqual(W - margin + 0.5);
+  expect(long.boxWidth).toBeUndefined();
+  await page.keyboard.press("Control+z");
+  expect(await api.layerNames()).toEqual(["photo", "hi"]);
+});
+
+test("text near an edge moves inward as it grows (#74)", async ({ page }) => {
+  await page.keyboard.press("t");
+  await clickDoc(page, 30, 100);
+  await page.keyboard.type("a wider line of text");
+  await page.keyboard.press("Escape");
+  const l = (await textLayer(page, "a wider line of text"))!;
+  expect(l.transform.x - l.width / 2).toBeGreaterThanOrEqual(8.5);
+});
+
 test("dragging a corner with the Move tool changes the font size, drawn sharp", async ({ page }) => {
   const api = hooks(page);
   await api.addTextLayer({ text: "BIG", style: { size: 40 }, transform: { x: 150, y: 120, scaleX: 1, scaleY: 1, rotation: 0 } });
