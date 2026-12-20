@@ -1,4 +1,4 @@
-# QA: Clicked text wraps at the image's width  (PR #<number>)
+# QA: Clicked text wraps at the image's width  (PR #75)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
