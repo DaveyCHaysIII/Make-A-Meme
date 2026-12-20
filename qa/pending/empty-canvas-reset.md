@@ -7,7 +7,7 @@ Tested on: <Windows version, machine, GPU>
 You need two images, one with a transparent background (a GIF or PNG).
 
 - [ ] Open the transparent image (Ctrl+O) → it becomes the canvas, at its own size
-- [ ] Click its file in the Files panel and press Delete → the file and its layer go, and the canvas goes back to the start screen ("Open or drop an image"), with no empty transparent rectangle left behind. The status bar shows no canvas size
+- [ ] Click its file in the Files panel and press Delete → the file and its layer go, and the canvas goes back to the start screen ("Drop images here"), with no empty transparent rectangle left behind. The status bar says "No image"
 - [ ] Drag the image back in from Explorer, dropping it near a corner of where the canvas was → it becomes the whole canvas again, centred, at its own size
 - [ ] Press Ctrl+Z twice → first back to the start screen, then the old canvas with its layer, at the old size
 - [ ] Open both images, so one is the canvas and the other is in the Files panel. Delete the canvas's layer in the Layers panel (select it, press Delete) → the canvas empties; both files stay in the Files panel
