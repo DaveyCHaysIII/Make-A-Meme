@@ -1,4 +1,4 @@
-# QA: Removing the last layer empties the canvas (#70)  (PR #<number>)
+# QA: Removing the last layer empties the canvas (#70)  (PR #71)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
