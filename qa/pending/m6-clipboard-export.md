@@ -36,6 +36,7 @@ paste into: Paint, Discord (or Slack/Teams) and a browser.
 - [ ] Ctrl+S, then Cancel → nothing is saved and no message about saving appears
 - [ ] Save over an existing file → Windows asks to replace it; Yes replaces it
 - [ ] Use the **Save…** link in the status bar → same as Ctrl+S
+- [ ] Switch the keyboard to another layout (add Russian in Windows settings, Win+Space), then Ctrl+C, Ctrl+V and Ctrl+S → they work as on the English layout
 - [ ] Open a large photo (4K or bigger), Ctrl+C and Ctrl+S → each finishes in well under a second; the app doesn't freeze while it works
 
 **Empty canvas**
@@ -54,3 +55,4 @@ Tested on: <distro and version, X11 or Wayland, GPU>
 - [ ] On **Wayland**: copy a meme, paste into GIMP and into Discord → the finished meme arrives
 - [ ] Copy a meme, then (with the app still open) paste it twice in other apps a minute apart → it pastes both times (on Linux the app serves the clipboard while it's open)
 - [ ] In the file manager, copy an image file, then Ctrl+V in the app → it's placed as a layer under its file name
+- [ ] Save as `twice` (no extension), then Ctrl+S and type `twice` again → the app asks whether to replace `twice.png`; Cancel keeps the old file, Replace overwrites it

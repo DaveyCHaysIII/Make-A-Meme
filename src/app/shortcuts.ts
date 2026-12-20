@@ -44,7 +44,10 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
     trackAlt(e);
     if (isTyping(e.target)) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    const key = e.key.toLowerCase();
+    // With a non-Latin layout (Russian, Greek…) e.key is that layout's letter; Ctrl
+    // shortcuts go by the key's place, as other Windows apps do.
+    const latin = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : "";
+    const key = ctrl && !/^[a-z]$/i.test(e.key) && latin ? latin : e.key.toLowerCase();
     const handled = () => e.preventDefault();
 
     if (ctrl && !e.altKey) {
@@ -53,13 +56,13 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
         if (!e.repeat) void editor.openFiles();
       } else if (key === "v" && !e.shiftKey) {
         handled();
-        if (!e.repeat) void editor.paste();
+        if (!e.repeat && !isDragging()) void editor.paste();
       } else if (key === "c") {
         handled();
-        if (!e.repeat) void editor.copyImage();
+        if (!e.repeat && !isDragging()) void editor.copyImage();
       } else if (key === "s" && !e.shiftKey) {
         handled();
-        if (!e.repeat) void editor.save();
+        if (!e.repeat && !isDragging()) void editor.save();
       } else if (key === "z" && !e.shiftKey) {
         handled();
         if (!isDragging()) editor.undo();

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use clipboard::SystemClipboard;
 use save::SaveTarget;
@@ -127,7 +127,22 @@ async fn pick_save_path(app: tauri::AppHandle, default_name: String) -> Result<O
     let Some(picked) = picked else {
         return Ok(None);
     };
-    let path = save::with_image_extension(&picked.into_path().map_err(|e| e.to_string())?);
+    let picked = picked.into_path().map_err(|e| e.to_string())?;
+    let path = save::with_image_extension(&picked);
+    // The dialog asked about replacing the name as typed; with `.png` added, ask again.
+    if path != picked && path.exists() {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let replace = app
+            .dialog()
+            .message(format!("{name} already exists. Do you want to replace it?"))
+            .title("Save the meme")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom("Replace".into(), "Cancel".into()))
+            .blocking_show();
+        if !replace {
+            return Ok(None);
+        }
+    }
     *app.state::<SaveTarget>().0.lock().map_err(|e| e.to_string())? = Some(path.clone());
     Ok(Some(path.to_string_lossy().into_owned()))
 }

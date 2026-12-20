@@ -91,6 +91,32 @@ test("Ctrl+V pastes an image: onto an empty canvas it becomes the canvas, then i
   expect(await api.layerNames()).toEqual(["Pasted image"]);
 });
 
+test("Ctrl+V works with a non-Latin keyboard layout", async ({ page }) => {
+  const api = hooks(page);
+  await copyToClipboard(page, gradient(W, H));
+  // On a Russian layout the V key reports key "м" and code "KeyV".
+  await page.evaluate(() =>
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "м", code: "KeyV", ctrlKey: true, bubbles: true })),
+  );
+  await expect.poll(() => api.layerNames()).toEqual(["Pasted image"]);
+});
+
+test("Ctrl+V during a drag pastes nothing", async ({ page }) => {
+  const api = await twoLayers(page);
+  await copyToClipboard(page, solid(20, 10, [0, 0, 255, 255]));
+  await page.keyboard.press("v");
+  await clickDoc(page, 10, 10);
+  const box = (await page.getByTestId("canvas").boundingBox())!;
+  const view = await api.view();
+  await page.mouse.move(box.x + 60 * view.zoom + view.offsetX, box.y + 40 * view.zoom + view.offsetY);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 70 * view.zoom + view.offsetX, box.y + 45 * view.zoom + view.offsetY);
+  await page.keyboard.press("Control+v");
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(await api.layerNames()).toEqual(["photo", "red"]);
+});
+
 test("Ctrl+V with text on the clipboard does nothing outside a text box", async ({ page }) => {
   const api = await twoLayers(page);
   await copyToClipboard(page, "a wall of text ".repeat(50));
