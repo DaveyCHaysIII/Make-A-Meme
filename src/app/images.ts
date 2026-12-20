@@ -51,7 +51,15 @@ export async function decodeImage(blob: Blob, maxSide: number): Promise<ImageBit
     imageOrientation: "from-image",
     colorSpaceConversion: "default",
   };
-  const bitmap = await createImageBitmap(blob, options);
+  return fitWithin(await createImageBitmap(blob, options), maxSide);
+}
+
+/** Straight-alpha pixels (pasted from the clipboard) as a bitmap, like decodeImage. */
+export async function decodePixels(pixels: ImageData, maxSide: number): Promise<ImageBitmap> {
+  return fitWithin(await createImageBitmap(pixels, { premultiplyAlpha: "premultiply" }), maxSide);
+}
+
+async function fitWithin(bitmap: ImageBitmap, maxSide: number): Promise<ImageBitmap> {
   const longest = Math.max(bitmap.width, bitmap.height);
   if (longest <= maxSide) return bitmap;
 

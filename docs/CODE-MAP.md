@@ -255,12 +255,16 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
 ### 7. Platform and Rust
 
 - [`src/platform/`](../src/platform/) is the only code allowed to talk to Tauri: the window
-  title, and the file picker, which uses a plain `<input type="file">`, so it works in a
-  browser too. Keeping this layer thin is what lets Playwright test the whole app without
+  title, the file picker (a plain `<input type="file">`, so it works in a browser too),
+  the clipboard ([`clipboard.ts`](../src/platform/clipboard.ts)) and saving
+  ([`save.ts`](../src/platform/save.ts)), each with a browser version. Keeping this layer thin is what lets Playwright test the whole app without
   Tauri.
 - [`src-tauri/src/`](../src-tauri/src/): a little Rust that starts the app window, reads
-  files dropped on Linux, and lists the installed fonts (`list_fonts`, on a background
-  thread; see docs/adr/0006). The Rust grows in M6 (clipboard). See `docs/SPEC.md`.
+  files dropped on Linux, lists the installed fonts (`list_fonts`, on a background
+  thread; see docs/adr/0006), reads and writes the clipboard
+  ([`clipboard.rs`](../src-tauri/src/clipboard.rs), with `arboard`) and shows the Save
+  dialog and writes the file ([`save.rs`](../src-tauri/src/save.rs)). No image processing:
+  the page encodes the file ([`export-encode.ts`](../src/app/export-encode.ts)).
 
 ## Two walk-throughs
 
