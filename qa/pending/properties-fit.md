@@ -1,4 +1,4 @@
-# QA: The Properties panel fits at every width  (PR #<number>)
+# QA: The Properties panel fits at every width  (PR #97)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
