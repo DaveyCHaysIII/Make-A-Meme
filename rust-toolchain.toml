@@ -1,0 +1,7 @@
+# The Rust version CI and local builds use. Pinned so a new Rust release (and its new
+# clippy lints, which CI treats as errors) can't break the build of untouched code.
+# To update: change the version here in its own PR and fix what clippy finds (#92).
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
