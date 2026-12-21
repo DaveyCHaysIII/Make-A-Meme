@@ -92,7 +92,6 @@ export class TextEditing {
     this.fonts.subscribe(() => editor.toolChanged());
   }
 
-  /** The text being edited on the canvas, if any. */
   /**
    * Images text editing holds right now (#73): the text being typed and a change waiting
    * to be committed. Not every preview it made: one it forgot to free is a leak.
@@ -101,6 +100,7 @@ export class TextEditing {
     return [this._session?.layer.imageId, this.pending?.layer.imageId].filter((id): id is ImageId => !!id);
   }
 
+  /** The text being edited on the canvas, if any. */
   get session(): { readonly layer: TextLayer; readonly layout: TextLayout } | null {
     return this._session;
   }
