@@ -1,4 +1,4 @@
-# QA: Touchpad scroll pans, pinch zooms  (PR #<number>)
+# QA: Touchpad scroll pans, pinch zooms  (PR #100)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
