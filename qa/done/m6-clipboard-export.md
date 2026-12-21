@@ -48,11 +48,11 @@ paste into: Paint, Discord (or Slack/Teams) and a browser.
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: <distro and version, X11 or Wayland, GPU>
+Tested on: EndeavourOS, ThinkPad X1 Carbon 6th gen (Intel UHD 620), Wayland, dev build of 2026-12-21
 
-- [ ] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows. Use the file manager (Files/Nautilus, Dolphin) where the steps say Explorer, the screenshot tool where they say Win+Shift+S, and GIMP or LibreOffice where they say Paint/Word
+- [x] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows. Use the file manager (Files/Nautilus, Dolphin) where the steps say Explorer, the screenshot tool where they say Win+Shift+S, and GIMP or LibreOffice where they say Paint/Word
 - [ ] On **X11**: copy a meme, paste into GIMP and into Discord → the finished meme arrives
-- [ ] On **Wayland**: copy a meme, paste into GIMP and into Discord → the finished meme arrives
-- [ ] Copy a meme, then (with the app still open) paste it twice in other apps a minute apart → it pastes both times (on Linux the app serves the clipboard while it's open)
-- [ ] In the file manager, copy an image file, then Ctrl+V in the app → it's placed as a layer under its file name
-- [ ] Save as `twice` (no extension), then Ctrl+S and type `twice` again → the app asks whether to replace `twice.png`; Cancel keeps the old file, Replace overwrites it
+- [x] On **Wayland**: copy a meme, paste into GIMP and into Discord → the finished meme arrives
+- [x] Copy a meme, then (with the app still open) paste it twice in other apps a minute apart → it pastes both times (on Linux the app serves the clipboard while it's open)
+- [x] In the file manager, copy an image file, then Ctrl+V in the app → it's placed as a layer under its file name
+- [x] Save as `twice` (no extension), then Ctrl+S and type `twice` again → the app asks whether to replace `twice.png`; Cancel keeps the old file, Replace overwrites it
