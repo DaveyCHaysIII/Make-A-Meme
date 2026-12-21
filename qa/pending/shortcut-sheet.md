@@ -1,4 +1,4 @@
-# QA: Shortcut sheet  (PR #<number>)
+# QA: Shortcut sheet  (PR #96)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
