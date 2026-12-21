@@ -2,7 +2,7 @@
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
-Tested on: Windows, dev-41f3568 or later
+Tested on: Windows, dev-41f3568
 
 Copy a long piece of text first (a paragraph of 300–500 characters from any web page or document).
 
