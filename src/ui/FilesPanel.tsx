@@ -53,6 +53,9 @@ export function FilesPanel({ editor }: { editor: Editor }) {
     >
       <div class="panel-head">
         <h2>Files</h2>
+        <button class="icon-btn" title="New blank canvas (Ctrl+N)" data-testid="new-canvas-button" onClick={() => editor.showNewCanvas(true)}>
+          <Icon name="newCanvas" />
+        </button>
         <button class="icon-btn" title="Open images (Ctrl+O)" data-testid="import-button" onClick={() => void editor.openFiles()}>
           <Icon name="plus" />
         </button>

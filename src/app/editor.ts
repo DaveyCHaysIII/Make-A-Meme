@@ -4,6 +4,8 @@
  * input handlers (canvas-input.ts, shortcuts.ts) translate events into these calls.
  */
 import { History, referencedImages, type Command } from "../commands/history";
+import { newCanvasCommand } from "../commands/canvas-commands";
+import { blankPixels, canvasLayerName, clampCanvasSide, DEFAULT_NEW_CANVAS, type NewCanvasSpec } from "../model/new-canvas";
 import {
   duplicateLayerCommand,
   importImageCommand,
@@ -97,6 +99,7 @@ export class Editor {
   private _preview: Doc | null = null;
   private _panelsHidden = false;
   private _shortcutsOpen = false;
+  private _newCanvasOpen = false;
   private composited: Doc | null = null;
   private compositedGhost = "";
   /** compositor.generation right after our last composite, to notice composites by others. */
@@ -224,6 +227,11 @@ export class Editor {
     return this._shortcutsOpen;
   }
 
+  /** The New canvas dialog is open (Ctrl+N, #85). */
+  get newCanvasOpen(): boolean {
+    return this._newCanvasOpen;
+  }
+
   get message(): string {
     return this._message;
   }
@@ -306,6 +314,50 @@ export class Editor {
     if (open === this._shortcutsOpen) return;
     this._shortcutsOpen = open;
     this.emit();
+  }
+
+  showNewCanvas(open: boolean): void {
+    if (open === this._newCanvasOpen) return;
+    if (open) {
+      this.text.end();
+      this.scissors.cancel();
+    }
+    this._newCanvasOpen = open;
+    this.emit();
+  }
+
+  /**
+   * Replaces the canvas with a blank one (#85): an ordinary image layer of that size, filled
+   * with the colour or left transparent, so it moves, stretches and paints like any image.
+   * One undo step brings the old canvas back.
+   */
+  createCanvas(spec: NewCanvasSpec): void {
+    if (this.painter.active) return;
+    const max = this.maxImportSide;
+    const width = clampCanvasSide(spec.width, max, DEFAULT_NEW_CANVAS.width);
+    const height = clampCanvasSide(spec.height, max, DEFAULT_NEW_CANVAS.height);
+    const imageId = this.images.add({ width, height, data: blankPixels(width, height, spec.background) });
+    const id = newId("layer");
+    this._newCanvasOpen = false;
+    this.commit(
+      newCanvasCommand({
+        kind: "image",
+        id,
+        name: canvasLayerName(spec.background),
+        imageId,
+        width,
+        height,
+        visible: true,
+        opacity: 1,
+        blendMode: "normal",
+      }),
+    );
+    this._selected = id;
+    this._selectedFile = null;
+    // Fit the new canvas, even if it is the same size as the old one.
+    this.lastDocSize = "";
+    this._message = `New ${width} × ${height} canvas`;
+    this.requestRender();
   }
 
   // ---- history -----------------------------------------------------------------------
