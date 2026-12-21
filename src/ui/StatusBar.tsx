@@ -1,10 +1,14 @@
 import { appTitle, versionLabel } from "../app/app-info";
 import type { Editor } from "../app/editor";
 import { isEmpty } from "../model/document";
+import { isCropped, outputRect } from "../model/crop";
 
 export function StatusBar({ editor }: { editor: Editor }) {
   const doc = editor.doc;
   const empty = isEmpty(doc);
+  // What Copy and Save take: the crop frame when it's on (#102).
+  const out = outputRect(doc);
+  const cropped = isCropped(doc);
   const extra = [
     editor.history.undoLabel && `Ctrl+Z: undo ${editor.history.undoLabel.toLowerCase()}`,
     editor.message,
@@ -16,8 +20,14 @@ export function StatusBar({ editor }: { editor: Editor }) {
         <span>No image</span>
       ) : (
         <>
-          <span data-testid="doc-size">
-            {doc.width} × {doc.height}
+          <span data-testid="doc-size" title={cropped ? `Canvas ${doc.width} × ${doc.height}; Copy and Save take the crop frame` : "Canvas size"}>
+            {out.width} × {out.height}
+            {cropped && (
+              <span class="cropped" data-testid="crop-status">
+                {" "}
+                (cropped)
+              </span>
+            )}
           </span>
           <span class="zoom">
             <span data-testid="zoom-value">{formatZoom(editor.view.zoom)}</span>

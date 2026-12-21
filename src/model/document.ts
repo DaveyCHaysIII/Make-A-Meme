@@ -5,6 +5,7 @@
  * the pixels live in an image store owned by the app (see src/app/images.ts).
  */
 import type { Adjustments, Filters } from "./adjust";
+import type { CropFrame } from "./crop";
 import type { Cutout } from "./cutout";
 import type { TextStyle } from "./text";
 import type { Transform } from "./transform";
@@ -96,6 +97,8 @@ export interface Doc {
   readonly height: number;
   /** Bottom to top. */
   readonly layers: readonly Layer[];
+  /** The crop frame (#102), once the Crop tool has made one. Only export, copy and save use it. */
+  readonly crop?: CropFrame;
 }
 
 export const EMPTY_DOC: Doc = Object.freeze({ width: 0, height: 0, layers: Object.freeze([]) as readonly Layer[] });
@@ -130,12 +133,32 @@ export function removeLayer(doc: Doc, id: LayerId): Doc {
  * image placed becomes the canvas again (owner's decision, #70). Others are unchanged.
  */
 export function emptyIfNoLayers(doc: Doc): Doc {
-  return doc.layers.length === 0 && !isEmpty(doc) ? { ...doc, width: 0, height: 0 } : doc;
+  return doc.layers.length === 0 && !isEmpty(doc) ? { width: 0, height: 0, layers: doc.layers } : doc;
 }
 
-/** `doc` with the canvas size of `size`: for undoing emptyIfNoLayers. */
-export function withSize(doc: Doc, size: { readonly width: number; readonly height: number }): Doc {
-  return doc.width === size.width && doc.height === size.height ? doc : { ...doc, width: size.width, height: size.height };
+/** The canvas size and crop frame of a document, as emptyIfNoLayers() forgets them. */
+export interface CanvasState {
+  readonly width: number;
+  readonly height: number;
+  readonly crop?: CropFrame;
+}
+
+export function canvasState(doc: Doc): CanvasState {
+  return doc.crop ? { width: doc.width, height: doc.height, crop: doc.crop } : { width: doc.width, height: doc.height };
+}
+
+/** `doc` with the canvas size and crop frame of `size`: for undoing emptyIfNoLayers. */
+export function withSize(doc: Doc, size: CanvasState): Doc {
+  if (doc.width === size.width && doc.height === size.height && doc.crop === size.crop) return doc;
+  return withCrop({ ...doc, width: size.width, height: size.height }, size.crop);
+}
+
+/** `doc` with this crop frame, or none. */
+export function withCrop(doc: Doc, crop: CropFrame | undefined): Doc {
+  if (doc.crop === crop) return doc;
+  if (crop) return { ...doc, crop };
+  const { crop: _gone, ...rest } = doc;
+  return rest;
 }
 
 /** Moves a layer to `index` in the bottom-to-top order. */

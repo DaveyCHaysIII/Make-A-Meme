@@ -1,5 +1,6 @@
 import { referencedImages, type Command } from "./history";
-import type { Doc, ImageLayer } from "../model/document";
+import { withCrop, type Doc, type ImageLayer } from "../model/document";
+import type { CropFrame } from "../model/crop";
 import { centeredTransform } from "../model/transform";
 
 /**
@@ -24,5 +25,21 @@ export function newCanvasCommand(layer: Omit<ImageLayer, "transform">): Command 
       if (!before) throw new Error("newCanvasCommand reverted before it was applied");
       return before;
     },
+  };
+}
+
+/**
+ * Sets the crop frame (#102): moving or resizing it, turning it on or off, or Reset. One
+ * undo step each. Nothing else in the document changes (ADR 9).
+ */
+export function setCropCommand(crop: CropFrame, label: string): Command {
+  let before: CropFrame | undefined;
+  return {
+    label,
+    apply: (doc) => {
+      before = doc.crop;
+      return withCrop(doc, crop);
+    },
+    revert: (doc) => withCrop(doc, before),
   };
 }
