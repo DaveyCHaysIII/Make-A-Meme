@@ -1,4 +1,4 @@
-# QA: Crop frame  (PR #<number>)
+# QA: Crop frame  (PR #104)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
