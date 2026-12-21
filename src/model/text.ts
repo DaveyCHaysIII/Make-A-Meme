@@ -39,6 +39,26 @@ export const MIN_FONT_SIZE = 4;
 export const MAX_FONT_SIZE = 1000;
 export const MAX_OUTLINE_WIDTH = 60;
 
+/**
+ * The most characters a text layer holds (#76): plenty for a wall of text, but a long log
+ * or file pasted by mistake is refused rather than drawn.
+ */
+export const MAX_TEXT_LENGTH = 3000;
+
+/**
+ * Whether pasting `pasted` in place of the selection `start`..`end` of `text` keeps it
+ * within MAX_TEXT_LENGTH. Line breaks are counted as a text box stores them (one "\n").
+ */
+export function pasteFits(text: string, start: number, end: number, pasted: string): boolean {
+  const added = pasted.replace(/\r\n?/g, "\n").length;
+  return text.length - Math.abs(end - start) + added <= MAX_TEXT_LENGTH;
+}
+
+/** A character count as the status bar shows it: "3,000". */
+export function formatCount(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
 /** Lines sit this far apart, as a multiple of the font size. Meme fonts are set tight. */
 export const LINE_HEIGHT = 1.15;
 
