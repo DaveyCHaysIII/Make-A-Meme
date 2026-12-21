@@ -32,13 +32,14 @@ import {
   MAX_TEXT_LENGTH,
   normalizeHex,
   textLayerName,
+  textImageFits,
   textMargin,
   TEXT_ALIGNS,
   type TextLayout,
   type TextStyle,
 } from "../model/text";
 import type { Transform } from "../model/transform";
-import { measureLayout, renderText } from "../render/text";
+import { measureLayout, renderLayout } from "../render/text";
 import type { Editor } from "./editor";
 import { Fonts } from "./fonts";
 import { newId } from "./images";
@@ -125,7 +126,8 @@ export class TextEditing {
     const style = this._style;
     const { width, height } = this.editor.doc;
     const maxWidth = Math.max(1, width - 2 * textMargin(width, height));
-    const rendered = this.render("", style, undefined, maxWidth);
+    const rendered = this.attempt(() => this.render("", style, undefined, maxWidth));
+    if (!rendered) return false;
     const fx = style.align === "left" ? 0 : style.align === "right" ? 1 : 0.5;
     const transform: Transform = {
       x: x + (0.5 - fx) * rendered.layout.width,
@@ -143,7 +145,8 @@ export class TextEditing {
     if (!this.canStart()) return false;
     const { width, height } = this.editor.doc;
     const { style, boxWidth, margin } = captionPreset(width, height);
-    const rendered = this.render("", style, boxWidth);
+    const rendered = this.attempt(() => this.render("", style, boxWidth));
+    if (!rendered) return false;
     const h = rendered.layout.height;
     const y = where === "top" ? margin + h / 2 : height - margin - h / 2;
     const transform: Transform = { x: width / 2, y, scaleX: 1, scaleY: 1, rotation: 0 };
@@ -289,7 +292,8 @@ export class TextEditing {
     if (rerender) {
       // The document may have changed while the font loaded.
       if (s.original && findLayer(editor.doc, s.layerId) !== s.original) return this.dropPreview();
-      layer = this.rerendered(layer, {});
+      // If it no longer fits, the last drawing (with the fallback glyphs) is kept.
+      layer = this.attempt(() => this.rerendered(layer, {})) ?? layer;
     }
     const empty = !layer.text.trim();
     // Only a preview image may be freed here; an unchanged layer still shows its own.
@@ -382,8 +386,13 @@ export class TextEditing {
     const editor = this.editor;
     const base = findLayer(editor.doc, id);
     if (!isTextLayer(base)) return;
-    const layer = this.rerendered(base, change, place);
-    if (this.pending) this.releasePreview(this.pending.layer.imageId);
+    let layer = this.attempt(() => this.rerendered(base, change, place));
+    if (!layer) {
+      // Too large: a drag keeps its last preview that fit, and ending it commits that.
+      if (!commit) return;
+      if (this.pending?.id !== id) return this.cancelPending();
+      layer = this.pending.layer;
+    } else if (this.pending) this.releasePreview(this.pending.layer.imageId);
     if (!commit) {
       this.pending = { id, layer };
       editor.preview(updateTextLayer(editor.doc, id, patchFrom(base, layer)));
@@ -419,8 +428,23 @@ export class TextEditing {
     return this.fonts.drawnAs(style.font);
   }
 
+  /**
+   * Draws text into a new image. Throws TextTooLarge, drawing nothing, if the image would
+   * be bigger than the GPU or the drawing can take (#79).
+   */
   private render(text: string, style: TextStyle, boxWidth: number | undefined, maxWidth?: number): { layout: TextLayout; imageId: ImageId } {
-    const { layout, image } = renderText(text, style, this.fonts.drawnAs(style.font), boxWidth, maxWidth);
+    const family = this.fonts.drawnAs(style.font);
+    const measured = measureLayout(text, style, family, boxWidth, maxWidth);
+    if (!textImageFits(measured.width, measured.height, this.editor.maxTextureSide)) throw new TextTooLarge();
+    let rendered: ReturnType<typeof renderLayout>;
+    try {
+      rendered = renderLayout(measured, style, family);
+    } catch (e) {
+      // The browser ran out of memory for the drawing (RangeError from getImageData).
+      console.warn("Text could not be drawn", e);
+      throw new TextTooLarge();
+    }
+    const { layout, image } = rendered;
     const imageId = this.editor.images.add(image);
     this.previews.add(imageId);
     return { layout, imageId };
@@ -456,10 +480,23 @@ export class TextEditing {
     return { layer: next, layout };
   }
 
+  /** Runs a render; if the text is too large, says so and returns undefined. */
+  private attempt<T>(draw: () => T): T | undefined {
+    try {
+      return draw();
+    } catch (e) {
+      if (!(e instanceof TextTooLarge)) throw e;
+      this.editor.setMessage(tooLargeMessage());
+      return undefined;
+    }
+  }
+
   private update(s: Session, change: TextChange): void {
     const before = s.layer;
     const old = before.imageId;
-    const rendered = this.rerenderedWithLayout(before, change);
+    const rendered = this.attempt(() => this.rerenderedWithLayout(before, change));
+    // Too large: the text and its box stay as they were.
+    if (!rendered) return this.showSession();
     let layer = rendered.layer;
     const layout = rendered.layout;
     // Text that wraps at the canvas width and just got wider stays on the canvas: it is
@@ -550,6 +587,18 @@ export class TextEditing {
 
 export function missingFontMessage(family: string): string {
   return `${family} isn't installed, showing Anton`;
+}
+
+/** A text image would be too large to draw (#79). */
+export class TextTooLarge extends Error {
+  constructor() {
+    super(tooLargeMessage());
+    this.name = "TextTooLarge";
+  }
+}
+
+export function tooLargeMessage(): string {
+  return "That text would be too large to draw. Make the font smaller or the text shorter";
 }
 
 function limitMessage(): string {
