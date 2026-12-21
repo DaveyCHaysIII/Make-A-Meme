@@ -8,6 +8,7 @@ import { apply, layerToDoc } from "../model/transform";
 import type { Point } from "../model/cutout";
 import { isTextLayer } from "../model/document";
 import { cssFont } from "../render/text";
+import { MAX_TEXT_LENGTH, pasteFits } from "../model/text";
 
 const CURSORS: Record<ScaleHandle, string> = {
   nw: "nwse-resize",
@@ -163,7 +164,17 @@ function TextBox({ editor }: { editor: Editor }) {
           whiteSpace: layer.boxWidth === undefined && layer.maxWidth === undefined ? "pre" : "pre-wrap",
           transform: `matrix(${z * m[0]}, ${z * m[3]}, ${z * m[1]}, ${z * m[4]}, ${z * m[2] + view.offsetX}, ${z * m[5] + view.offsetY})`,
         }}
+        maxLength={MAX_TEXT_LENGTH}
         onInput={(e) => editor.text.input(e.currentTarget.value)}
+        onPaste={(e) => {
+          // A paste that would go past the limit is refused whole, not cut short (#76).
+          const el = e.currentTarget;
+          const pasted = e.clipboardData?.getData("text/plain") ?? "";
+          if (!pasteFits(el.value, el.selectionStart, el.selectionEnd, pasted)) {
+            e.preventDefault();
+            editor.text.refusePaste(pasted.replace(/\r\n?/g, "\n").length);
+          }
+        }}
         onKeyDown={(e) => {
           if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
             e.preventDefault();

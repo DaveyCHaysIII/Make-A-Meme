@@ -105,6 +105,7 @@ Project files (`.meme`) can be added later as a zip holding `doc.json` and the l
 5. **Color adjustments for each layer**: saturation (0 = B&W), brightness, contrast, hue and a "Black & White" toggle. They're live sliders that never change the original pixels.
 6. **Text layers**: Impact-style white fill with a black outline, editable on the canvas, with font, size, color and outline width. Includes top/bottom caption presets.
    - Text placed with a click wraps at the image's width (less the caption margin) but is only as wide as its longest line, like a click-made text box in a slide editor. If it grows past an edge it slides back onto the image. Dragging a side handle fixes the box width instead (#74).
+   - A text layer holds at most 3,000 characters. Typing stops there, and a paste that would go past it is refused whole with a message, so a long log pasted by mistake never lands half-inserted (#76).
 7. **Fun filters**: Deep-fry (saturation, contrast, sharpening and noise), JPEG-ify (a quality slider) and posterize.
 8. **Undo/redo** for everything (Ctrl+Z, Ctrl+Y).
 9. **Export**: PNG or JPEG to a file, and **Ctrl+Shift+C** to copy the composite to the clipboard.

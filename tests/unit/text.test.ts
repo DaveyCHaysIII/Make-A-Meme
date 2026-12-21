@@ -4,10 +4,13 @@ import {
   clampFontSize,
   clampOutlineWidth,
   DEFAULT_TEXT_STYLE,
+  formatCount,
   keepInsideX,
   layoutText,
   LINE_HEIGHT,
+  MAX_TEXT_LENGTH,
   normalizeHex,
+  pasteFits,
   wrap,
   type TextStyle,
 } from "../../src/model/text";
@@ -84,6 +87,28 @@ describe("layoutText", () => {
     const l = layoutText("", style(), measure);
     expect(l.width).toBeGreaterThan(0);
     expect(l.height).toBeGreaterThan(0);
+  });
+});
+
+describe("the text length limit (#76)", () => {
+  it("is 3,000 characters", () => {
+    expect(MAX_TEXT_LENGTH).toBe(3000);
+    expect(formatCount(MAX_TEXT_LENGTH)).toBe("3,000");
+  });
+  it("lets a paste in up to the limit, and no further", () => {
+    expect(pasteFits("ab", 2, 2, "x".repeat(2998))).toBe(true);
+    expect(pasteFits("ab", 2, 2, "x".repeat(2999))).toBe(false);
+  });
+  it("counts only what is left of the text outside the selection", () => {
+    const full = "y".repeat(3000);
+    expect(pasteFits(full, 0, 3000, "short")).toBe(true);
+    expect(pasteFits(full, 10, 5, "abcde")).toBe(true);
+    expect(pasteFits(full, 0, 4, "abcde")).toBe(false);
+  });
+  it("counts a Windows line break as one character, as the text box stores it", () => {
+    expect(pasteFits("", 0, 0, "x".repeat(2998) + "\r\n")).toBe(true);
+    expect(pasteFits("", 0, 0, "x".repeat(2999) + "\r\n")).toBe(true);
+    expect(pasteFits("", 0, 0, "x".repeat(3000) + "\r")).toBe(false);
   });
 });
 
