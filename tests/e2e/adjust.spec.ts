@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { NEUTRAL_ADJUSTMENTS, NO_FILTERS, type Adjustments, type Filters } from "../../src/model/adjust";
 import { EMPTY_DOC, insertLayer, resizeCanvas, type Doc, type ImageLayer } from "../../src/model/document";
 import { maxChannelDiff, type RgbaImage } from "../../src/render/pixels";

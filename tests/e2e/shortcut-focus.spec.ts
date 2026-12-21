@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { gradient, hooks, openApp } from "./helpers/fixtures";
 
 // A slider, checkbox or dropdown keeps focus after it is used. Tool keys and [ ] must still
