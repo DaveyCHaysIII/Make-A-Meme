@@ -1,4 +1,4 @@
-# QA: Memory stays level in a long session  (PR #<number>)
+# QA: Memory stays level in a long session  (PR #101)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
