@@ -2,21 +2,21 @@
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
-Tested on: <Windows version, machine, GPU>
+Tested on: Windows, dev-41f3568
 
 The app's name, installer and app identifier change, so Windows sees it as a new app. The
 icon doesn't change yet: the new one comes from the owner later.
 
-- [ ] On the release page, look at the installer names → `Make-A-Meme_<version>_x64-setup.exe` and `Make-A-Meme_<version>_x64_en-US.msi`; nothing is called MemeForge
-- [ ] Install the new build without uninstalling MemeForge first → it installs as a separate app: the Start menu has both **Make-A-Meme** and **MemeForge**
-- [ ] Open Make-A-Meme → the window title says `Make-A-Meme <version> (dev-<sha>)`, and the tool bar's top-left says **Make-A-Meme** in the meme font (Anton)
-- [ ] Hover over its taskbar button → it says Make-A-Meme
-- [ ] Resize the Files or Layers panel, close the app and open it again → the panel keeps its new width (the width you'd set in MemeForge isn't carried over; that's expected)
-- [ ] Drag an image file onto the window → it opens, as before (the drop event was renamed)
-- [ ] Open a photo, add text in Anton and pick another font → text still works as in M5
-- [ ] Uninstall MemeForge (Settings → Apps → Installed apps → MemeForge → Uninstall) → it goes away; Make-A-Meme still opens and works
-- [ ] Settings → Apps → Installed apps → find Make-A-Meme → it's listed under that name, and uninstalling it from there works (reinstall it afterwards to keep testing)
-- [ ] On GitHub, open the repository's **LICENSE** file → the MIT License. The README ends with a Licence section naming MIT, and Anton's licence file opens from its link
+- [x] On the release page, look at the installer names → `Make-A-Meme_<version>_x64-setup.exe` and `Make-A-Meme_<version>_x64_en-US.msi`; nothing is called MemeForge
+- [x] Install the new build without uninstalling MemeForge first → it installs as a separate app: the Start menu has both **Make-A-Meme** and **MemeForge**
+- [x] Open Make-A-Meme → the window title says `Make-A-Meme <version> (dev-<sha>)`, and the tool bar's top-left says **Make-A-Meme** in the meme font (Anton)
+- [x] Hover over its taskbar button → it says Make-A-Meme
+- [x] Resize the Files or Layers panel, close the app and open it again → the panel keeps its new width (the width you'd set in MemeForge isn't carried over; that's expected)
+- [x] Drag an image file onto the window → it opens, as before (the drop event was renamed)
+- [x] Open a photo, add text in Anton and pick another font → text still works as in M5
+- [x] Uninstall MemeForge (Settings → Apps → Installed apps → MemeForge → Uninstall) → it goes away; Make-A-Meme still opens and works
+- [x] Settings → Apps → Installed apps → find Make-A-Meme → it's listed under that name, and uninstalling it from there works (reinstall it afterwards to keep testing)
+- [ ] On GitHub, switch the branch menu from `main` to **`dev`** (the licence reaches `main` with the next release), then open the **LICENSE** file → the MIT License. The README on `dev` ends with a Licence section naming MIT, and Anton's licence file opens from its link
 
 ## Linux (optional)
 
