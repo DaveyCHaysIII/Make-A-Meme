@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { hooks, openApp, solid } from "./helpers/fixtures";
 
 test.beforeEach(async ({ page }) => openApp(page));

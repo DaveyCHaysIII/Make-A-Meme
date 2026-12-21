@@ -532,6 +532,7 @@ test("a font size too large for the selected text is refused, and the text stays
   await expect(page.getByTestId("status")).toContainText("too large to draw");
   expect((await textLayer(page, "wall"))!.style.size).toBe(64);
   expect(await api.undoDepth()).toBe(depth);
+});
 
 test("Ctrl+0 and Ctrl+1 change the view while text is edited, and leave the text alone (#84)", async ({ page }) => {
   await page.keyboard.press("t");
