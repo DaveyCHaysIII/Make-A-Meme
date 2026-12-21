@@ -1,4 +1,4 @@
-# QA: Text is limited to 3,000 characters  (PR #<number>)
+# QA: Text is limited to 3,000 characters  (PR #77)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
