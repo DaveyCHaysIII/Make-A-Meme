@@ -16,7 +16,7 @@ icon doesn't change yet: the new one comes from the owner later.
 - [x] Open a photo, add text in Anton and pick another font → text still works as in M5
 - [x] Uninstall MemeForge (Settings → Apps → Installed apps → MemeForge → Uninstall) → it goes away; Make-A-Meme still opens and works
 - [x] Settings → Apps → Installed apps → find Make-A-Meme → it's listed under that name, and uninstalling it from there works (reinstall it afterwards to keep testing)
-- [ ] On GitHub, switch the branch menu from `main` to **`dev`** (the licence reaches `main` with the next release), then open the **LICENSE** file → the MIT License. The README on `dev` ends with a Licence section naming MIT, and Anton's licence file opens from its link
+- [x] On GitHub, switch the branch menu from `main` to **`dev`** (the licence reaches `main` with the next release), then open the **LICENSE** file → the MIT License. The README on `dev` ends with a Licence section naming MIT, and Anton's licence file opens from its link
 
 ## Linux (optional)
 
