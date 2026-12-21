@@ -69,12 +69,11 @@ export function measureLayout(text: string, style: TextStyle, family: string, bo
 }
 
 /**
- * Renders `text` in `style`, drawn in `family`: the font actually available, which is
+ * Draws a layout made by measureLayout() with the same style and family, in `family`: the font actually available, which is
  * `style.font` unless that is missing (see src/app/fonts.ts). The outline is a stroke
  * of `style.outlineWidth` centred on the glyph edges, drawn under the fill.
  */
-export function renderText(text: string, style: TextStyle, family: string, boxWidth?: number, maxWidth?: number): RenderedText {
-  const layout = measureLayout(text, style, family, boxWidth, maxWidth);
+export function renderLayout(layout: TextLayout, style: TextStyle, family: string): RenderedText {
   const ctx = context(layout.width, layout.height);
   ctx.font = cssFont(family, style.size);
   ctx.textBaseline = "alphabetic";
