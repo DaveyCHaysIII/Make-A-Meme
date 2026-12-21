@@ -124,16 +124,21 @@ export function viewRegion(doc: Doc, maxSide: number): Rect {
     if (!layer.visible) continue;
     const b = layerBounds(layer.transform, layer.width, layer.height);
     if (![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) continue;
-    minX = Math.min(minX, Math.max(-reach, Math.floor(b.minX)));
-    minY = Math.min(minY, Math.max(-reach, Math.floor(b.minY)));
-    maxX = Math.max(maxX, Math.min(doc.width + reach, Math.ceil(b.maxX)));
-    maxY = Math.max(maxY, Math.min(doc.height + reach, Math.ceil(b.maxY)));
+    // In steps of REGION_STEP, so dragging a layer off the canvas doesn't make the GPU
+    // reallocate its buffers on every frame.
+    minX = Math.min(minX, Math.max(-reach, Math.floor(b.minX / REGION_STEP) * REGION_STEP));
+    minY = Math.min(minY, Math.max(-reach, Math.floor(b.minY / REGION_STEP) * REGION_STEP));
+    maxX = Math.max(maxX, Math.min(doc.width + reach, doc.width + Math.ceil((b.maxX - doc.width) / REGION_STEP) * REGION_STEP));
+    maxY = Math.max(maxY, Math.min(doc.height + reach, doc.height + Math.ceil((b.maxY - doc.height) / REGION_STEP) * REGION_STEP));
   }
   // Too big for one texture: keep the output, and as much around it as fits.
   [minX, maxX] = fitSpan(minX, maxX, out.x, out.x + out.width, maxSide);
   [minY, maxY] = fitSpan(minY, maxY, out.y, out.y + out.height, maxSide);
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
+
+/** Layers hanging off the canvas grow the screen's region in steps of this many pixels. */
+export const REGION_STEP = 64;
 
 /** Shrinks [lo, hi] to at most `max` long, keeping [keepLo, keepHi] inside it if that fits. */
 function fitSpan(lo: number, hi: number, keepLo: number, keepHi: number, max: number): [number, number] {

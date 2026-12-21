@@ -81,10 +81,13 @@ describe("viewRegion", () => {
   });
 
   it("takes in the frame and layers hanging off, up to half the longer side around the canvas", () => {
+    // Spans x 370..470 and y -60..40: rounded out to 64-pixel steps past the canvas.
     let doc = insertLayer(doc400(), layer("off", 100, 100, 420, -10));
-    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -60, width: 470, height: 360 });
+    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 464 + 64, height: 364 });
+    // A little further doesn't change it, so the GPU keeps its buffers.
+    expect(viewRegion(insertLayer(doc400(), layer("off", 100, 100, 425, -12)), MAX)).toEqual(viewRegion(doc, MAX));
     doc = insertLayer(doc, layer("far", 10, 10, 5000, 5000));
-    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -60, width: 600, height: 560 });
+    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 600, height: 564 });
     // The frame is always in, however far out.
     doc = { ...doc, crop: { x: -900, y: 0, width: 10, height: 10, enabled: false } };
     expect(viewRegion(doc, MAX).x).toBe(-900);
