@@ -62,6 +62,8 @@ export interface StrokeReplay {
 export interface TestHooks {
   newDocument(width: number, height: number): void;
   addRawLayer(image: RawImage, props?: LayerProps): string;
+  /** The leak check (#73): images nobody holds, and images on screen that are gone. */
+  checkImages(): { unreferenced: string[]; missing: string[] };
   /**
    * The composited document; with `preview`, the preview document (a drag in progress).
    * Never includes view-only aids such as the Scissors ghost unless `ghost` is passed.
@@ -154,6 +156,9 @@ export function installTestHooks(editor: Editor): void {
       };
       editor.history.execute(addLayerCommand(layer));
       return id;
+    },
+    checkImages() {
+      return editor.checkImages();
     },
     readPixels(preview = false, ghost) {
       const img = editor.compositor.readPixels(preview ? editor.displayDoc : editor.doc, ghost ? { ghost } : {});

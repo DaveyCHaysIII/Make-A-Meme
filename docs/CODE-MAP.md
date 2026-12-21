@@ -116,8 +116,12 @@ show each function with small examples.
 - **Coalescing:** `execute(cmd, coalesceKey)` merges a command into the previous step when
   the keys match. That's how holding an arrow key to nudge a layer becomes one undo step,
   not fifty.
-- **Releasing images:** when nothing reachable by undo or redo uses an image any more,
-  `onRelease` lets the app free its memory.
+- **Releasing images:** when a step runs, History notes which images it took out of the
+  document and which it brought in: undo and redo need them, so they stay alive while the
+  step is on a stack. When nothing reachable by undo or redo uses an image any more,
+  `onRelease` lets the app free its memory. `reachableImages()` is History's part of the
+  app's list of image holders (`Editor.imageHolders()`), which the leak check in every e2e
+  test compares with the image store (#73, `tests/e2e/helpers/test.ts`).
 
 Then **[`layer-commands.ts`](../src/commands/layer-commands.ts)**. Look at
 `updateLayerCommand`: when applied, it saves the layer's *previous* values for the

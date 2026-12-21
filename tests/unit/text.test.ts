@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_TEXT_PIXELS,
+  textImageFits,
   anchoredTransform,
   clampFontSize,
   clampOutlineWidth,
@@ -274,5 +276,17 @@ describe("text helpers", () => {
     expect(p.boxWidth).toBe(1000 - 2 * p.margin);
     expect(p.style).toMatchObject({ font: "Anton", align: "center", fill: "#ffffff", outline: "#000000" });
     expect(p.style.size).toBe(111);
+  });
+});
+
+describe("textImageFits (#79)", () => {
+  it("allows images up to the side limit and the pixel budget", () => {
+    expect(textImageFits(8192, 4096, 8192)).toBe(true);
+    expect(textImageFits(8193, 10, 8192)).toBe(false);
+    expect(textImageFits(10, 8193, 8192)).toBe(false);
+    expect(textImageFits(4096, 4096, 4096)).toBe(true);
+    // Under the side limit, but too many pixels to hold.
+    expect(textImageFits(8192, 8192, 16384)).toBe(false);
+    expect(MAX_TEXT_PIXELS).toBe(8192 * 4096);
   });
 });
