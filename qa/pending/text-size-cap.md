@@ -1,4 +1,4 @@
-# QA: Text too large to draw is refused, not crashed  (PR #<number>)
+# QA: Text too large to draw is refused, not crashed  (PR #98)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
