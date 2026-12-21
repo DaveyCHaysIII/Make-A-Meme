@@ -1,6 +1,6 @@
 # Make-A-Meme
 
-*Formerly MemeForge: releases 0.2.0 and 0.3.0 came out under that name.*
+*Formerly MemeForge: releases 0.2.0 and 0.3.0 came out under that name; 0.4.0 is the first as Make-A-Meme.*
 
 A quick, snappy image editor for Windows (and Linux), built for making memes. Import or paste a few
 images, cut them out, tweak their colors, slap on some text, and copy the result straight
@@ -8,17 +8,20 @@ into Discord.
 
 No subscription, no accounts, no AI-generated images, no network.
 
-> **Status: in development.** The latest release is **0.3.0**: import, layers, Move and
-> Scissors, plus the Brush, Eraser and Eyedropper, colour adjustments, and the deep-fry,
-> JPEG-ify and posterize filters. Text (M5), and copying or saving the finished meme (M6),
-> are next. See [`docs/SPEC.md`](docs/SPEC.md) for the plan.
+> **Status: in development.** The latest release is **0.4.0**, the first under the name
+> Make-A-Meme: meme text with outlines, top and bottom captions and your installed fonts
+> (M5), plus pasting images with Ctrl+V and copying or saving the finished meme (M6). Every item
+> on the MVP list below is now done. M7, polish (crop, a blank canvas, the shortcut sheet
+> and a speed pass among it), comes next, then 1.0. See
+> [`docs/SPEC.md`](docs/SPEC.md) for the plan.
 
-![MemeForge with a photo of a snowflake on the canvas, the Files panel on the left, and the Layers panel on the right with its Properties: Opacity, Blend, the Adjust sliders and the Filters sliders](docs/screenshots/readme-0.3.webp)
+![Make-A-Meme with a photo of a snowflake on the canvas and "Top Text" and "Bottom Text" captions in white Anton with a black outline. The Text tool is selected, and the tool bar shows its font, size, colour, outline and alignment options and the Top text and Bottom text buttons. The status bar shows Fit, 100%, Copy and Save…](docs/screenshots/readme-0.4.webp)
 
-*MemeForge 0.3.0 with a photo loaded. Screenshot by the owner, taken on the last dev build
-before the version number changed, so the title bar says 0.2.0. Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
+*Make-A-Meme 0.4.0 with top and bottom captions. Screenshot by the owner on Windows, taken on
+the last dev build before the version number changed, so the title bar says 0.3.0. Photo:
+[“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
-## How to use (0.3.0)
+## How to use (0.4.0)
 
 Download the installer from [Releases](https://github.com/DaveyCHaysIII/make-a-meme/releases):
 the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
@@ -40,15 +43,21 @@ the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
    contrast, saturation, hue, black & white) and **Filters** (deep fry, JPEG, posterize).
    **Deep fry** does it all in one click. Click any number next to a slider to type an exact
    value.
-7. **Ctrl+Z** undoes, **Ctrl+Y** redoes. **Ctrl+0** fits the canvas in the window; the mouse
-   wheel zooms and **Space**-drag pans.
+7. **Add text** with the **Text** tool (**T**): click and type. Long text wraps at the
+   image's edges, up to 3,000 characters. **Top text** and **Bottom text** make classic
+   captions. Pick the font (any installed font; Anton is built in), size, colours, outline
+   and alignment in the tool bar. With the Move tool, drag a corner to resize the text, or a
+   side to re-wrap it. Escape or a click outside finishes; double-click text to edit it again.
+8. **Paste** an image or a screenshot with **Ctrl+V**: it becomes a new layer.
+9. **Copy the finished meme** with **Ctrl+C** (or Ctrl+Shift+C) and paste it into Discord,
+   or **save** it as PNG or JPEG with **Ctrl+S**. Both are also in the status bar.
+10. **Ctrl+Z** undoes, **Ctrl+Y** redoes. **Ctrl+0** (or **Fit** in the status bar) fits the
+    canvas in the window; the mouse wheel zooms and **Space**-drag pans.
 
 ![The same snowflake, edited: a cut-out being adjusted with Scissors, green brush strokes, the hue shifted to -104°, saturation at 63%, and the fry and posterize filters on](docs/screenshots/readme-0.3-editing.webp)
 
 *Brush strokes, adjustments and filters on one layer, with the Scissors cut-out being edited.
 Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), edited in MemeForge (cut out, painted on, colours and filters changed).*
-
-There is no way to save or copy the result yet: that's M6.
 
 ## Planned for the MVP
 
@@ -57,8 +66,8 @@ There is no way to save or copy the result yet: that's M6.
 - [x] Brush, eraser and eyedropper
 - [x] Color adjustments: saturation (black & white), hue, brightness, contrast
 - [x] Deep-fry, JPEG-ify and posterize filters
-- [ ] Meme text with outlines, top/bottom caption presets
-- [ ] Paste with Ctrl+V; copy the finished meme with Ctrl+Shift+C; save PNG or JPEG
+- [x] Meme text with outlines, top/bottom caption presets
+- [x] Paste with Ctrl+V; copy the finished meme with Ctrl+Shift+C; save PNG or JPEG
 
 ## How this was built
 
