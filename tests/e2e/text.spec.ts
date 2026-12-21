@@ -497,3 +497,39 @@ test("picking fonts quickly while one is still loading keeps the last pick", asy
   await api.pickFonts(["Impact", "Creepster"]);
   await expect.poll(async () => (await textLayer(page, "drip"))?.style.font).toBe("Creepster");
 });
+
+test("text too large to draw is refused: the last drawing stays and the status bar says why (#79)", async ({ page }) => {
+  const api = hooks(page);
+  await page.keyboard.press("t");
+  // Set the font size for new text before starting it.
+  await page.getByTestId("text-size").click();
+  await page.getByTestId("text-size-input").fill("1000");
+  await page.keyboard.press("Enter");
+  await clickDoc(page, 200, 100);
+  const editor = page.getByTestId("text-editor");
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("OK");
+  // Every letter wider than the canvas goes on its own line: far taller than any image can be.
+  await editor.fill("OK" + "W".repeat(1000));
+  await expect(page.getByTestId("status")).toContainText("too large to draw");
+  await expect(editor).toHaveValue("OK");
+  // Typing more still works, and ending keeps the last text that fit.
+  await page.keyboard.type("!");
+  await page.keyboard.press("Escape");
+  expect((await textLayer(page, "OK!"))?.text).toBe("OK!");
+  expect(await api.undoLabel()).toBe("Add text");
+});
+
+test("a font size too large for the selected text is refused, and the text stays as it was (#79)", async ({ page }) => {
+  const api = hooks(page);
+  await api.addTextLayer({ text: "W".repeat(400), maxWidth: 380, transform: { x: 200, y: 150, scaleX: 1, scaleY: 1, rotation: 0 }, name: "wall" });
+  await api.selectLayer("wall");
+  const depth = await api.undoDepth();
+  await page.keyboard.press("t");
+  await page.getByTestId("text-size").click();
+  await page.getByTestId("text-size-input").fill("1000");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("status")).toContainText("too large to draw");
+  expect((await textLayer(page, "wall"))!.style.size).toBe(64);
+  expect(await api.undoDepth()).toBe(depth);
+});
