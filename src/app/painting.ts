@@ -71,6 +71,11 @@ export class Painter {
     return this.stroke !== null;
   }
 
+  /** The image a stroke in progress paints on, if any (#73). */
+  get strokeImage(): ImageId | undefined {
+    return this.stroke?.imageId;
+  }
+
   /** True while a stroke is changing this image (a layer's pixels or its mask edit). */
   paintingImage(id: ImageId): boolean {
     return this.stroke?.imageId === id;

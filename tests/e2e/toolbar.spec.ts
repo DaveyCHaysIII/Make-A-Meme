@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { openApp, openWithDialog, pngFile } from "./helpers/fixtures";
 
 /** Tool bar controls that wrap onto extra lines, poke out of the bar, or are cut off. */

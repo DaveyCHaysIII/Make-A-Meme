@@ -16,7 +16,7 @@ jobs:
   qa-attached:
     name: qa-attached
     if: github.base_ref == 'dev'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       issues: read
@@ -49,7 +49,7 @@ jobs:
   source-is-dev:
     name: source-is-dev
     if: github.base_ref == 'main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Only dev may merge into main
         env:
@@ -64,7 +64,7 @@ jobs:
   qa-complete:
     name: qa-complete
     if: github.base_ref == 'main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,7 +75,7 @@ jobs:
   version-is-new:
     name: version-is-new
     if: github.base_ref == 'main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -103,7 +103,7 @@ jobs:
   readme-updated:
     name: readme-updated
     if: github.base_ref == 'main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:

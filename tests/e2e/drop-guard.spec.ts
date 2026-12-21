@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { openApp } from "./helpers/fixtures";
 
 // A drag that carries only a link list: what WebKitGTK reports for every Linux file
