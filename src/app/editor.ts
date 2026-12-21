@@ -237,6 +237,11 @@ export class Editor {
     return this.gpu.compositor;
   }
 
+  /** The largest side the GPU can draw an image at (text images are capped at this, #79). */
+  get maxTextureSide(): number {
+    return this.gpu?.compositor.maxTextureSize ?? MAX_IMPORT_SIDE;
+  }
+
   get maxImportSide(): number {
     return Math.min(MAX_IMPORT_SIDE, this.gpu?.compositor.maxTextureSize ?? MAX_IMPORT_SIDE);
   }

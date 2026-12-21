@@ -130,6 +130,11 @@ test("Ctrl+V with text on the clipboard does nothing outside a text box", async 
 test("a paste that would take text past 3,000 characters is refused whole (#76)", async ({ page }) => {
   const api = await twoLayers(page);
   await page.keyboard.press("t");
+  // A small font: 3,000 characters at 64 px on this 120 px canvas would be a text image
+  // about 58,000 px tall, which no GPU can draw (that is refused too, #79).
+  await page.getByTestId("text-size").click();
+  await page.getByTestId("text-size-input").fill("8");
+  await page.keyboard.press("Enter");
   await clickDoc(page, W / 2, H / 2);
   const box = page.getByTestId("text-editor");
   await expect(box).toBeFocused();
