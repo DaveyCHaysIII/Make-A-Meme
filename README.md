@@ -15,10 +15,11 @@ No subscription, no accounts, no AI-generated images, no network.
 > and a speed pass among it), comes next, then 1.0. See
 > [`docs/SPEC.md`](docs/SPEC.md) for the plan.
 
-![MemeForge with a photo of a snowflake on the canvas, the Files panel on the left, and the Layers panel on the right with its Properties: Opacity, Blend, the Adjust sliders and the Filters sliders](docs/screenshots/readme-0.3.webp)
+![Make-A-Meme with a photo of a snowflake on the canvas and "Top Text" and "Bottom Text" captions in white Anton with a black outline. The Text tool is selected, and the tool bar shows its font, size, colour, outline and alignment options and the Top text and Bottom text buttons. The status bar shows Fit, 100%, Copy and Save…](docs/screenshots/readme-0.4.webp)
 
-*MemeForge 0.3.0 with a photo loaded. Screenshot by the owner, taken on the last dev build
-before the version number changed, so the title bar says 0.2.0. Photo: [“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
+*Make-A-Meme 0.4.0 with top and bottom captions. Screenshot by the owner on Windows, taken on
+the last dev build before the version number changed, so the title bar says 0.3.0. Photo:
+[“Snowflake (lumehelves)”](https://commons.wikimedia.org/wiki/File:Snowflake_(lumehelves).jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
 ## How to use (0.4.0)
 
