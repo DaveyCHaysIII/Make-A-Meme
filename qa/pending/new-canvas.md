@@ -1,4 +1,4 @@
-# QA: New blank canvas  (PR #<number>)
+# QA: New blank canvas  (PR #99)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
