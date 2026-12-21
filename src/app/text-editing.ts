@@ -3,7 +3,9 @@
  *
  * A text layer is drawn into an image (src/render/text.ts) each time its text or style
  * changes. While the user types, each version is shown as a preview; ending the edit
- * commits one command, so a whole edit is one undo step. Changes made with the tool
+ * commits one command, so a whole edit is one undo step. An edit draws every version into
+ * the same preview image (#73), which the command then takes over: one new image per
+ * edit, not one per keystroke. Changes made with the tool
  * options or the Move tool's handles work the same way: previewed while dragging, one
  * command on release.
  */
@@ -75,8 +77,13 @@ interface Session {
 export class TextEditing {
   readonly fonts = new Fonts();
   private _session: Session | null = null;
-  /** Images rendered for previews that no command has taken yet. */
+  /**
+   * Images rendered for previews that no command has taken yet. Only these are redrawn in
+   * place; an image a command holds is never changed.
+   */
   private readonly previews = new Set<ImageId>();
+  /** The images of edits that ended but wait for their font before committing (see end()). */
+  private readonly waiting = new Set<ImageId>();
   /** The style the next new text gets: the last one used. */
   private _style: TextStyle = DEFAULT_TEXT_STYLE;
   /** The layer whose preview (tool options, Move handles) is showing, outside a session. */
@@ -98,7 +105,7 @@ export class TextEditing {
    * to be committed. Not every preview it made: one it forgot to free is a leak.
    */
   heldImages(): ImageId[] {
-    return [this._session?.layer.imageId, this.pending?.layer.imageId].filter((id): id is ImageId => !!id);
+    return [this._session?.layer.imageId, this.pending?.layer.imageId, ...this.waiting].filter((id): id is ImageId => !!id);
   }
 
   /** The text being edited on the canvas, if any. */
@@ -286,8 +293,14 @@ export class TextEditing {
     this._session = null;
     const { font } = s.layer.style;
     if (s.layer.text.trim() && !this.fonts.isReady(font, s.layer.text)) {
-      // Rare: the last characters typed need a part of the font that is still loading.
-      void this.fonts.load(font, s.layer.text).then(() => this.finish(s, true));
+      // Rare: the last characters typed need a part of the font that is still loading. Its
+      // image is kept meanwhile, even if another edit finishes first.
+      const image = s.layer.imageId;
+      if (this.previews.has(image)) this.waiting.add(image);
+      void this.fonts.load(font, s.layer.text).then(() => {
+        this.waiting.delete(image);
+        this.finish(s, true);
+      });
       this.editor.toolChanged();
       return;
     }
@@ -394,13 +407,16 @@ export class TextEditing {
     const editor = this.editor;
     const base = findLayer(editor.doc, id);
     if (!isTextLayer(base)) return;
-    let layer = this.attempt(() => this.rerendered(base, change, place));
+    // A drag redraws into its own preview image each time (#73).
+    if (this.pending && this.pending.id !== id) this.cancelPending();
+    const into = this.pending?.layer.imageId;
+    let layer = this.attempt(() => this.rerendered(base, change, place, into));
     if (!layer) {
       // Too large: a drag keeps its last preview that fit, and ending it commits that.
       if (!commit) return;
-      if (this.pending?.id !== id) return this.cancelPending();
+      if (!this.pending) return;
       layer = this.pending.layer;
-    } else if (this.pending) this.releasePreview(this.pending.layer.imageId);
+    }
     if (!commit) {
       this.pending = { id, layer };
       editor.preview(updateTextLayer(editor.doc, id, patchFrom(base, layer)));
@@ -437,10 +453,17 @@ export class TextEditing {
   }
 
   /**
-   * Draws text into a new image. Throws TextTooLarge, drawing nothing, if the image would
-   * be bigger than the GPU or the drawing can take (#79).
+   * Draws text into an image: into `into` if that is a preview no command holds yet (the
+   * edit's own image, #73), else into a new one. Throws TextTooLarge, drawing nothing, if
+   * the image would be bigger than the GPU or the drawing can take (#79).
    */
-  private render(text: string, style: TextStyle, boxWidth: number | undefined, maxWidth?: number): { layout: TextLayout; imageId: ImageId } {
+  private render(
+    text: string,
+    style: TextStyle,
+    boxWidth: number | undefined,
+    maxWidth?: number,
+    into?: ImageId,
+  ): { layout: TextLayout; imageId: ImageId } {
     const family = this.fonts.drawnAs(style.font);
     const measured = measureLayout(text, style, family, boxWidth, maxWidth);
     if (!textImageFits(measured.width, measured.height, this.editor.maxTextureSide)) throw new TextTooLarge();
@@ -453,21 +476,31 @@ export class TextEditing {
       throw new TextTooLarge();
     }
     const { layout, image } = rendered;
+    if (into !== undefined && this.previews.has(into)) {
+      this.editor.images.replace(into, image);
+      return { layout, imageId: into };
+    }
     const imageId = this.editor.images.add(image);
     this.previews.add(imageId);
     return { layout, imageId };
   }
 
-  private rerendered(layer: TextLayer, change: TextChange, place?: Placement): TextLayer {
-    return this.rerenderedWithLayout(layer, change, place).layer;
+  /** `layer` with `change` drawn: into `into` if given (see render()), else into its own image if that is a preview. */
+  private rerendered(layer: TextLayer, change: TextChange, place?: Placement, into?: ImageId): TextLayer {
+    return this.rerenderedWithLayout(layer, change, place, into).layer;
   }
 
-  private rerenderedWithLayout(layer: TextLayer, change: TextChange, place?: Placement): { layer: TextLayer; layout: TextLayout } {
+  private rerenderedWithLayout(
+    layer: TextLayer,
+    change: TextChange,
+    place?: Placement,
+    into: ImageId = layer.imageId,
+  ): { layer: TextLayer; layout: TextLayout } {
     const text = change.text ?? layer.text;
     const style = change.style ? sanitize({ ...layer.style, ...change.style }) : layer.style;
     const boxWidth = change.boxWidth === null ? undefined : (change.boxWidth ?? layer.boxWidth);
     const maxWidth = change.maxWidth ?? layer.maxWidth;
-    const { layout, imageId } = this.render(text, style, boxWidth, maxWidth);
+    const { layout, imageId } = this.render(text, style, boxWidth, maxWidth, into);
     const transform = place
       ? place(layout.width, layout.height)
       : anchoredTransform(layer.transform, layer, layout, style.align, layer.anchor);
@@ -519,7 +552,8 @@ export class TextEditing {
     }
     s.layer = layer;
     s.layout = layout;
-    this.releasePreview(old);
+    // Drawn in place after the first change; only a different image is freed.
+    if (old !== layer.imageId) this.releasePreview(old);
     this.showSession();
   }
 
@@ -534,11 +568,12 @@ export class TextEditing {
   }
 
   /**
-   * Frees preview images no longer shown. The current session's and the pending change's
-   * are kept: an edit that finished late (waiting for its font) may end after a new one began.
+   * Frees preview images no longer shown. The current session's, the pending change's and
+   * those of edits waiting for their font are kept: an edit that finished late may end after
+   * a new one began.
    */
   private dropPreview(): void {
-    const keep = new Set([this._session?.layer.imageId, this.pending?.layer.imageId]);
+    const keep = new Set([this._session?.layer.imageId, this.pending?.layer.imageId, ...this.waiting]);
     for (const id of [...this.previews]) if (!keep.has(id)) this.release(id);
   }
 

@@ -15,11 +15,39 @@ export function newId(prefix: string): string {
 
 export class ImageStore {
   private readonly sources = new Map<ImageId, LayerSource>();
+  /** How many times each image's pixels were replaced (see replace()). */
+  private readonly replaced = new Map<ImageId, number>();
+  private _created = 0;
 
   add(source: LayerSource): ImageId {
     const id = newId("img");
     this.sources.set(id, source);
+    this._created += 1;
     return id;
+  }
+
+  /**
+   * Swaps an image's pixels for new ones, possibly of another size, keeping its id. Only
+   * for an image no command holds yet: the text being typed redraws into one preview
+   * image instead of making a new one per keystroke (#73). The GPU texture follows by
+   * itself (the compositor notices the new source); revision() changes for other caches.
+   */
+  replace(id: ImageId, source: LayerSource): void {
+    const old = this.sources.get(id);
+    if (!old) return;
+    if (old !== source && typeof ImageBitmap !== "undefined" && old instanceof ImageBitmap) old.close();
+    this.sources.set(id, source);
+    this.replaced.set(id, (this.replaced.get(id) ?? 0) + 1);
+  }
+
+  /** Changes whenever replace() gives the image new pixels. Undefined if it's gone. */
+  revision(id: ImageId): number | undefined {
+    return this.sources.has(id) ? (this.replaced.get(id) ?? 0) : undefined;
+  }
+
+  /** Images added since the app started, for tests. */
+  get created(): number {
+    return this._created;
   }
 
   get(id: ImageId): LayerSource | undefined {
@@ -31,6 +59,7 @@ export class ImageStore {
     const src = this.sources.get(id);
     if (src && typeof ImageBitmap !== "undefined" && src instanceof ImageBitmap) src.close();
     this.sources.delete(id);
+    this.replaced.delete(id);
   }
 
   get size(): number {

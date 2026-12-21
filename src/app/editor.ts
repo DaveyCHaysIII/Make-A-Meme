@@ -124,7 +124,8 @@ export class Editor {
   readonly jpeg = new JpegFilter({
     revisionOf: (id) => {
       const img = this.images.get(id);
-      return img ? (img instanceof PaintImage ? img.revision : 0) : undefined;
+      // Paint has its own revision; a text preview's pixels change by replace() (#73).
+      return img ? (img instanceof PaintImage ? img.revision : this.images.revision(id)) : undefined;
     },
     readPixels: (id) => this.gpu?.compositor.readImage(id) ?? Promise.resolve(undefined),
     busy: (id) => this.painter.paintingImage(id),

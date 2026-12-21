@@ -555,3 +555,100 @@ test("a font size too large for the selected text is refused, and the text stays
   expect((await textLayer(page, "wall"))!.style.size).toBe(64);
   expect(await api.undoDepth()).toBe(depth);
 });
+
+test("an edit draws into one image, however much is typed or dragged (#73)", async ({ page }) => {
+  const api = hooks(page);
+  const made = async () => (await api.imageCounts()).created;
+  // A new text: one image when it starts, none per keystroke.
+  let start = await made();
+  await page.keyboard.press("t");
+  await clickDoc(page, 200, 100);
+  await expect(page.getByTestId("text-editor")).toBeFocused();
+  await page.keyboard.type("one two three");
+  await page.keyboard.press("Escape");
+  expect(await api.layerNames()).toEqual(["photo", "one two three"]);
+  expect((await made()) - start).toBe(1);
+  // Editing it again: one image on the first change, then the same one.
+  start = await made();
+  await page.keyboard.press("v");
+  const layer = (await textLayer(page, "one two three"))!;
+  await page.mouse.dblclick(...(await pagePoint(page, layer.transform.x, layer.transform.y)));
+  await expect(page.getByTestId("text-editor")).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" four");
+  await page.keyboard.press("Escape");
+  expect(await api.layerNames()).toEqual(["photo", "one two three four"]);
+  expect((await made()) - start).toBe(1);
+  // A corner drag that resizes it many times: one image for the whole drag.
+  start = await made();
+  await page.keyboard.press("v");
+  const handle = (await page.getByTestId("handle-se").boundingBox())!;
+  await page.mouse.move(handle.x + 5, handle.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 40, handle.y + 30, { steps: 8 });
+  await page.mouse.up();
+  expect(await api.undoLabel()).toBe("Resize text");
+  expect((await made()) - start).toBe(1);
+  // Undo and redo still show each version (the leak check runs after the test too).
+  const resized = (await textLayer(page, "one two three four"))!;
+  await page.keyboard.press("Control+z");
+  expect((await textLayer(page, "one two three four"))!.width).toBeLessThan(resized.width);
+  await page.keyboard.press("Control+y");
+  expect((await textLayer(page, "one two three four"))!.width).toBe(resized.width);
+});
+
+test("a JPEG-ified text shows what was typed, not the JPEG of an earlier keystroke (#73)", async ({ page }) => {
+  const api = hooks(page);
+  await api.addTextLayer({ text: "A", name: "jpeg text", transform: { x: 200, y: 150, scaleX: 1, scaleY: 1, rotation: 0 } });
+  await api.selectLayer("jpeg text");
+  await page.getByTestId("jpeg-value").click();
+  await page.getByTestId("jpeg-value-input").fill("80");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("v");
+  await page.mouse.dblclick(...(await pagePoint(page, 200, 150)));
+  await expect(page.getByTestId("text-editor")).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type("B");
+  // A JPEG of "AB" gets made while editing…
+  await api.jpegSettled();
+  await page.keyboard.type("CDEF");
+  await page.keyboard.press("Escape");
+  await api.jpegSettled();
+  // …and the finished "ABCDEF" gets its own, not that one.
+  const layer = (await textLayer(page, "jpeg text"))!;
+  expect(layer.text).toBe("ABCDEF");
+  const jpeg = await api.jpegPixels("jpeg text");
+  expect(jpeg).not.toBeNull();
+  expect(jpeg!.width).toBe(layer.width);
+  expect(jpeg!.height).toBe(layer.height);
+});
+
+test("an edit waiting for its font keeps its image until it commits (#73)", async ({ browser }) => {
+  const page = await browser.newPage();
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/anton-.*\.woff2?$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openApp(page, { waitUntil: "domcontentloaded" });
+  const api = hooks(page);
+  await api.newDocument(W, H);
+  await api.addRawLayer(solid(W, H, [50, 80, 130, 255]), { name: "photo" });
+  await page.keyboard.press("t");
+  await clickDoc(page, 200, 100);
+  await page.keyboard.type("first");
+  // Ends while the font still loads: the edit waits to commit…
+  await page.keyboard.press("Escape");
+  // …and a second edit starts and ends meanwhile.
+  await clickDoc(page, 200, 220);
+  await page.keyboard.type("second");
+  await page.keyboard.press("Escape");
+  // Both edits' images are held while they wait: none counts as a leak, none is freed.
+  expect((await api.checkImages()).unreferenced).toEqual([]);
+  release();
+  // Both land, in either stacking order.
+  await expect.poll(async () => [...(await api.layerNames())].sort()).toEqual(["first", "photo", "second"]);
+  expect(await api.checkImages()).toEqual({ unreferenced: [], missing: [] });
+  await page.close();
+});
