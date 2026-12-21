@@ -27,7 +27,9 @@ import {
   clampFontSize,
   clampOutlineWidth,
   DEFAULT_TEXT_STYLE,
+  formatCount,
   keepInsideX,
+  MAX_TEXT_LENGTH,
   normalizeHex,
   textLayerName,
   textMargin,
@@ -251,8 +253,16 @@ export class TextEditing {
   input(text: string): void {
     const s = this._session;
     if (!s || text === s.layer.text) return;
+    // The text box stops at the limit itself; this keeps any other way in to it too.
+    if (text.length > MAX_TEXT_LENGTH) return this.editor.setMessage(limitMessage());
+    if (text.length === MAX_TEXT_LENGTH) this.editor.setMessage(limitMessage());
     this.update(s, { text });
     this.ensureFont(s.layer.style.font, text);
+  }
+
+  /** A paste into the text box was refused because it would go past the limit (#76). */
+  refusePaste(pastedLength: number): void {
+    this.editor.setMessage(`Not pasted: that text is ${formatCount(pastedLength)} characters. ${limitMessage()}`);
   }
 
   /**
@@ -540,6 +550,10 @@ export class TextEditing {
 
 export function missingFontMessage(family: string): string {
   return `${family} isn't installed, showing Anton`;
+}
+
+function limitMessage(): string {
+  return `Text is limited to ${formatCount(MAX_TEXT_LENGTH)} characters`;
 }
 
 /** The fields of `after` that differ from `before`, for editTextCommand. */

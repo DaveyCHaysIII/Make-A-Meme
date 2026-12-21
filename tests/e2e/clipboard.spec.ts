@@ -126,6 +126,35 @@ test("Ctrl+V with text on the clipboard does nothing outside a text box", async 
   expect(await api.fileNames()).toEqual([]);
 });
 
+test("a paste that would take text past 3,000 characters is refused whole (#76)", async ({ page }) => {
+  const api = await twoLayers(page);
+  await page.keyboard.press("t");
+  await clickDoc(page, W / 2, H / 2);
+  const box = page.getByTestId("text-editor");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("ab");
+  // 2,999 characters plus a Windows line break, which the box stores as one: 3,000 in all.
+  await copyToClipboard(page, "x".repeat(2999) + "\r\n");
+  await page.keyboard.press("Control+v");
+  await expect(box).toHaveValue("ab");
+  await expect(status(page)).toContainText("Not pasted: that text is 3,000 characters. Text is limited to 3,000 characters");
+  // A paste that ends exactly at the limit goes in.
+  await copyToClipboard(page, "x".repeat(2997) + "\r\n");
+  await page.keyboard.press("Control+v");
+  await expect(box).toHaveValue("ab" + "x".repeat(2997) + "\n");
+  await expect(status(page)).toContainText("Text is limited to 3,000 characters");
+  // Typing stops at the limit.
+  await page.keyboard.type("more");
+  await expect(box).toHaveValue("ab" + "x".repeat(2997) + "\n");
+  // Replacing a selection only counts what is left: select all and paste a short text.
+  await copyToClipboard(page, "short");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+v");
+  await expect(box).toHaveValue("short");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => api.layerNames()).toEqual(["photo", "red", "short"]);
+});
+
 test("while editing text, Ctrl+V pastes the clipboard's text into it", async ({ page }) => {
   const api = await twoLayers(page);
   await copyToClipboard(page, "pasted words");
