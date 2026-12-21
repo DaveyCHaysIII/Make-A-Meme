@@ -19,6 +19,6 @@ You need two images, one with a transparent background (a GIF or PNG).
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: <distro and version, X11 or Wayland, GPU>
+Tested on: EndeavourOS, ThinkPad X1 Carbon 6th gen (Intel UHD 620), Wayland, dev build of 2026-12-21
 
-- [ ] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows (drag from the file manager instead of Explorer)
+- [x] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows (drag from the file manager instead of Explorer)
