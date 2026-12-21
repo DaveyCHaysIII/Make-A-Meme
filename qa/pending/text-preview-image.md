@@ -1,4 +1,4 @@
-# QA: One image per text edit  (PR #<number>)
+# QA: One image per text edit  (PR #105)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
