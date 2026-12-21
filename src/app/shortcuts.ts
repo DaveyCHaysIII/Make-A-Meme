@@ -10,6 +10,7 @@ export interface Shortcut {
 /** Shown in tooltips and, later, the shortcut sheet. */
 export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Ctrl+O", action: "Open images" },
+  { keys: "Ctrl+N", action: "New blank canvas" },
   { keys: "Ctrl+V", action: "Paste an image as a layer" },
   { keys: "Ctrl+C / Ctrl+Shift+C", action: "Copy the finished meme" },
   { keys: "Ctrl+S", action: "Save as PNG or JPEG" },
@@ -42,6 +43,8 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
   const altReset = () => editor.setAltHeld(false);
   const onKeyDown = (e: KeyboardEvent) => {
     trackAlt(e);
+    // The New canvas dialog handles its own keys (Enter creates, Escape cancels).
+    if (editor.newCanvasOpen) return;
     if (isTyping(e.target)) return;
     const ctrl = e.ctrlKey || e.metaKey;
     // With a non-Latin layout (Russian, Greek…) e.key is that layout's letter; Ctrl
@@ -54,6 +57,9 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       if (key === "o") {
         handled();
         if (!e.repeat) void editor.openFiles();
+      } else if (key === "n" && !e.shiftKey) {
+        handled();
+        if (!e.repeat && !isDragging()) editor.showNewCanvas(true);
       } else if (key === "v" && !e.shiftKey) {
         handled();
         if (!e.repeat && !isDragging()) void editor.paste();

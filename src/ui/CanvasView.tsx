@@ -59,6 +59,18 @@ export function CanvasView({ editor, onInput }: { editor: Editor; onInput: (inpu
           <p>
             or press <kbd>Ctrl</kbd>+<kbd>O</kbd> to open files
           </p>
+          <p>
+            <button
+              class="link"
+              data-testid="new-canvas-hint"
+              // The canvas area handles pointer presses itself (pan, tools); this one is the button's.
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => editor.showNewCanvas(true)}
+            >
+              Start a blank canvas
+            </button>{" "}
+            (<kbd>Ctrl</kbd>+<kbd>N</kbd>)
+          </p>
         </div>
       )}
       <div class={`drop-overlay${dragging ? " visible" : ""}`} data-testid="drop-overlay">
