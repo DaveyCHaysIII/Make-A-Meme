@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 
 test("app boots with a WebGL2 working surface and no errors", async ({ page }) => {
   const errors: string[] = [];

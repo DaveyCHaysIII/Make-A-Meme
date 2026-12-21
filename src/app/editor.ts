@@ -3,7 +3,7 @@
  * view (zoom/pan) and rendering. The UI (src/ui) reads this and calls its methods;
  * input handlers (canvas-input.ts, shortcuts.ts) translate events into these calls.
  */
-import { History, type Command } from "../commands/history";
+import { History, referencedImages, type Command } from "../commands/history";
 import {
   duplicateLayerCommand,
   importImageCommand,
@@ -952,6 +952,31 @@ export class Editor {
       ),
       screen: new ScreenRenderer(this.gl, this.canvas),
     };
+  }
+
+  /**
+   * Every image something holds (#73): the document and every undo or redo step, the
+   * Files panel, the preview on screen (a drag or a stroke), the text being typed and a
+   * stroke in progress. An image in the store that isn't here has leaked.
+   */
+  imageHolders(): Set<ImageId> {
+    const ids = this.history.reachableImages();
+    for (const f of this.files.list) ids.add(f.imageId);
+    for (const id of referencedImages(this.displayDoc)) ids.add(id);
+    for (const id of this.text.heldImages()) ids.add(id);
+    const stroke = this.painter.strokeImage;
+    if (stroke) ids.add(stroke);
+    return ids;
+  }
+
+  /**
+   * The leak check (#73): images nobody holds, and images a layer on screen uses that are
+   * gone. Both empty when all is well. Used by the tests only.
+   */
+  checkImages(): { unreferenced: ImageId[]; missing: ImageId[] } {
+    const unreferenced = this.images.unreferenced(this.imageHolders());
+    const missing = [...referencedImages(this.displayDoc)].filter((id) => !this.images.has(id));
+    return { unreferenced, missing };
   }
 
   /** Frees an image no layer or undo step uses (a text preview, for one). */

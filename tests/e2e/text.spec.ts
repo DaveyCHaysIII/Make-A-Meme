@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { hooks, openApp, solid, toPng } from "./helpers/fixtures";
 
 const require = createRequire(import.meta.url);

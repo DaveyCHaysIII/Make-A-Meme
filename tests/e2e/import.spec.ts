@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { dropFiles, hooks, openApp, openWithDialog, pngFile, solid } from "./helpers/fixtures";
 
 const status = (page: Page) => page.getByTestId("status");
