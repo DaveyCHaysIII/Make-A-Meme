@@ -327,7 +327,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 .sheet dl > div { display: contents; }
 .sheet dt { margin: 0; white-space: nowrap; }
 .sheet dd { margin: 0; }
-kbd {
+.sheet kbd {
   display: inline-block;
   padding: 1px 6px;
   font: 12px/1.5 "Segoe UI", system-ui, sans-serif;
