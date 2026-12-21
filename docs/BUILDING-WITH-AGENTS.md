@@ -105,3 +105,11 @@ Linux QA has been optional since the Linux builds started, and some Linux sectio
 unticked. The owner wants 1.0 to ship with both the Windows and the Linux build feature-tested
 and complete, so before the 1.0 release every QA checklist's Linux section is ticked too,
 including the old ones (`docs/WORKFLOW.md`). Releases before 1.0 keep it optional.
+
+### 2026-12-21: M7 is split into one PR per item
+M7 has about nine separate items, and the owner left the agent to work through them
+overnight. Each item is its own small feature PR into `dev`, with its own QA file and code
+review, linked to its M7 issue. The owner merges them in any order, and the agent resolves
+any conflicts. Before starting, the agent asked the owner every open question at once
+(touchpad, blank canvas, the text cap, pinning) and wrote the answers into the issues and
+the SPEC.
