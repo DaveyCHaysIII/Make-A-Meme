@@ -12,7 +12,7 @@ export function ShortcutSheet({ editor }: { editor: Editor }) {
   if (!open) return null;
   const tools = TOOLS.filter((t) => !t.comingIn);
   return (
-    <div class="sheet-backdrop" data-testid="shortcut-sheet-backdrop" onPointerDown={(e) => e.target === e.currentTarget && editor.showShortcuts(false)}>
+    <div class="sheet-backdrop" data-testid="shortcut-sheet-backdrop" onClick={(e) => e.target === e.currentTarget && editor.showShortcuts(false)}>
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" data-testid="shortcut-sheet">
         <header>
           <h2 id="sheet-title">Keyboard shortcuts</h2>
