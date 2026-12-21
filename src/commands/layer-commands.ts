@@ -1,4 +1,5 @@
 import {
+  emptyIfNoLayers,
   findLayer,
   insertLayer,
   layerIndex,
@@ -6,6 +7,7 @@ import {
   removeLayer,
   resizeCanvas,
   updateLayer,
+  withSize,
   type Doc,
   type Layer,
   type LayerId,
@@ -23,18 +25,19 @@ export function addLayerCommand(layer: Layer, index?: number, label = "Add layer
 }
 
 export function removeLayerCommand(id: LayerId, label = "Delete layer"): Command {
-  let removed: { layer: Layer; index: number } | undefined;
+  let removed: { layer: Layer; index: number; size: { width: number; height: number } } | undefined;
   return {
     label,
     apply: (doc) => {
       const layer = findLayer(doc, id);
       if (!layer) throw new Error(`No layer ${id}`);
-      removed = { layer, index: layerIndex(doc, id) };
-      return removeLayer(doc, id);
+      removed = { layer, index: layerIndex(doc, id), size: { width: doc.width, height: doc.height } };
+      // Deleting the last layer empties the canvas.
+      return emptyIfNoLayers(removeLayer(doc, id));
     },
     revert: (doc) => {
       if (!removed) throw new Error("removeLayerCommand reverted before it was applied");
-      return insertLayer(doc, removed.layer, removed.index);
+      return insertLayer(withSize(doc, removed.size), removed.layer, removed.index);
     },
   };
 }

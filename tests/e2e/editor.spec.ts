@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hooks, openApp, openWithDialog, pngFile, solid } from "./helpers/fixtures";
+import { dropFiles, hooks, openApp, openWithDialog, pngFile, solid } from "./helpers/fixtures";
 
 /** Page coordinates of a document point, using the current view. */
 async function pagePoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
@@ -377,6 +377,36 @@ test.describe("files panel", () => {
     await page.keyboard.press("Control+z");
     expect(await api.layerNames()).toEqual(["bg", "sticker"]);
     expect((await api.layer("sticker"))!.painted).toBe(true);
+  });
+
+  test("removing the last layer empties the canvas; the next image dropped becomes the canvas (#70)", async ({ page }) => {
+    const api = hooks(page);
+    // Remove both files, and with them every layer.
+    await items(page).nth(0).click();
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("Delete");
+    await expect(items(page)).toHaveCount(0);
+    await expect(page.getByTestId("empty-hint")).toBeVisible();
+    // Dropped near a corner, it still becomes the whole canvas, centred.
+    await dropFiles(page, "canvas", [await pngFile(page, "tree.png", 35, 55)], { x: 20, y: 20 });
+    await expect(page.getByTestId("doc-size")).toHaveText("35 × 55");
+    expect((await api.layer("tree"))!.transform).toMatchObject({ x: 17.5, y: 27.5 });
+    // Undo goes back through the empty canvas to the old one, size included.
+    await page.keyboard.press("Control+z");
+    await expect(page.getByTestId("empty-hint")).toBeVisible();
+    await page.keyboard.press("Control+z");
+    await expect(page.getByTestId("doc-size")).toHaveText("400 × 300");
+    expect(await api.layerNames()).toEqual(["sticker"]);
+  });
+
+  test("deleting the last layer in the Layers panel empties the canvas too", async ({ page }) => {
+    await page.keyboard.press("Delete");
+    await page.getByTestId("layer-row").nth(0).click();
+    await page.keyboard.press("Delete");
+    await expect(page.getByTestId("empty-hint")).toBeVisible();
+    // The files stay; placing one makes it the canvas again.
+    await items(page).nth(1).dblclick();
+    await expect(page.getByTestId("doc-size")).toHaveText("100 × 50");
   });
 
   test("selecting a layer again makes Delete remove the layer, not the file", async ({ page }) => {
