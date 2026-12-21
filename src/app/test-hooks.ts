@@ -3,6 +3,7 @@
  * read back the composited result. Harmless in production; it only exposes what the
  * UI can already do.
  */
+import { outputRect } from "../model/crop";
 import { addLayerCommand } from "../commands/layer-commands";
 import type { Adjustments, Filters } from "../model/adjust";
 import type { Cutout } from "../model/cutout";
@@ -62,13 +63,17 @@ export interface StrokeReplay {
 export interface TestHooks {
   newDocument(width: number, height: number): void;
   addRawLayer(image: RawImage, props?: LayerProps): string;
+  /** The crop frame in the document (#102), or null if there is none. */
+  crop(): { x: number; y: number; width: number; height: number; enabled: boolean } | null;
+  /** What Copy and Save take: the canvas, or the crop frame when it's on (#102). */
+  readOutput(): RawImage;
   /** The leak check (#73): images nobody holds, and images on screen that are gone. */
   checkImages(): { unreferenced: string[]; missing: string[] };
   /**
    * The composited document; with `preview`, the preview document (a drag in progress).
    * Never includes view-only aids such as the Scissors ghost unless `ghost` is passed.
    */
-  readPixels(preview?: boolean, ghost?: { layerId: string; alpha: number }): RawImage;
+  readPixels(preview?: boolean, ghost?: { layerId: string; alpha: number }, region?: { x: number; y: number; width: number; height: number }): RawImage;
   /** Exactly what the viewport composites: the preview plus view-only aids such as the Scissors ghost. */
   readViewPixels(): RawImage;
   /** The GPU mask for a cut-out on a layer of this size, one byte per pixel. */
@@ -160,8 +165,17 @@ export function installTestHooks(editor: Editor): void {
     checkImages() {
       return editor.checkImages();
     },
-    readPixels(preview = false, ghost) {
-      const img = editor.compositor.readPixels(preview ? editor.displayDoc : editor.doc, ghost ? { ghost } : {});
+    crop() {
+      const c = editor.doc.crop;
+      return c ? { x: c.x, y: c.y, width: c.width, height: c.height, enabled: c.enabled } : null;
+    },
+    readOutput() {
+      const img = editor.compositor.readPixels(editor.doc, { region: outputRect(editor.doc) });
+      editor.requestRender();
+      return { width: img.width, height: img.height, data: Array.from(img.data) };
+    },
+    readPixels(preview = false, ghost, region) {
+      const img = editor.compositor.readPixels(preview ? editor.displayDoc : editor.doc, { ...(ghost ? { ghost } : {}), ...(region ? { region } : {}) });
       return { width: img.width, height: img.height, data: Array.from(img.data) };
     },
     readViewPixels() {

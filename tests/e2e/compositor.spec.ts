@@ -17,6 +17,7 @@ async function renderBoth(
   h: number,
   layers: FixtureLayer[],
   ghost?: { index: number; alpha: number },
+  region?: { x: number; y: number; width: number; height: number },
 ) {
   const api = hooks(page);
   await api.newDocument(w, h);
@@ -41,8 +42,8 @@ async function renderBoth(
       ...(l.props.cutout ? { cutout: l.props.cutout } : {}),
     });
   }
-  const gpu = await api.readPixels(false, ghost && { layerId: pageIds[ghost.index]!, alpha: ghost.alpha });
-  const cpu = referenceComposite(doc, images, ghost ? { ghost: { layerId: `L${ghost.index}`, alpha: ghost.alpha } } : {});
+  const gpu = await api.readPixels(false, ghost && { layerId: pageIds[ghost.index]!, alpha: ghost.alpha }, region);
+  const cpu = referenceComposite(doc, images, { ...(ghost ? { ghost: { layerId: `L${ghost.index}`, alpha: ghost.alpha } } : {}), ...(region ? { region } : {}) });
   return { gpu: { ...gpu, data: Uint8Array.from(gpu.data) }, cpu };
 }
 
@@ -68,6 +69,23 @@ test("GPU matches CPU reference: scaled, rotated and translucent layers", async 
     { image: solid(4, 4, [255, 0, 0, 255]), props: { transform: at(10, 10), visible: false } },
   ]);
   // Bilinear filtering precision differs slightly between GPUs.
+  expect(maxChannelDiff(gpu, cpu)).toBeLessThanOrEqual(3);
+});
+
+test("GPU matches CPU reference: a region past the canvas, as the crop frame takes it (#102)", async ({ page }) => {
+  const { gpu, cpu } = await renderBoth(
+    page,
+    48,
+    32,
+    [
+      { image: gradient(48, 32), props: { transform: at(24, 16) } },
+      // Hangs off the top-right corner, rotated.
+      { image: rings(24), props: { transform: at(46, 4, 1.2, 0.4), opacity: 0.8 } },
+    ],
+    undefined,
+    { x: -6, y: -10, width: 70, height: 30 },
+  );
+  expect([gpu.width, gpu.height]).toEqual([70, 30]);
   expect(maxChannelDiff(gpu, cpu)).toBeLessThanOrEqual(3);
 });
 

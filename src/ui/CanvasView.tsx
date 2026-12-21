@@ -9,6 +9,7 @@ import type { Point } from "../model/cutout";
 import { isTextLayer } from "../model/document";
 import { cssFont } from "../render/text";
 import { MAX_TEXT_LENGTH, pasteFits } from "../model/text";
+import { CROP_HANDLES, type CropHandle } from "../model/crop";
 
 const CURSORS: Record<ScaleHandle, string> = {
   nw: "nwse-resize",
@@ -47,6 +48,16 @@ export function CanvasView({ editor, onInput }: { editor: Editor; onInput: (inpu
         </div>
       )}
       {editor.tool === "scissors" && <ScissorsOverlay editor={editor} />}
+      {editor.tool === "crop" && !isEmpty(editor.doc) && <CropOverlay editor={editor} />}
+      {editor.tool === "crop" && !isEmpty(editor.doc) && (
+        <div class="canvas-hint" data-testid="crop-hint">
+          {editor.cropFrame.enabled
+            ? "Drag the edges to crop · Copy and Save take what's inside"
+            : editor.doc.crop
+              ? "The crop frame is off: Copy and Save take the whole canvas"
+              : "Drag the edges to crop"}
+        </div>
+      )}
       {(editor.tool === "brush" || editor.tool === "eraser") && <BrushOverlay editor={editor} />}
       {editor.tool === "scissors" && !isEmpty(editor.doc) && (
         <div class="canvas-hint" data-testid="scissors-hint">
@@ -77,6 +88,42 @@ export function CanvasView({ editor, onInput }: { editor: Editor; onInput: (inpu
         <p>Drop to add as layers</p>
       </div>
     </main>
+  );
+}
+
+const CROP_CURSORS: Record<CropHandle, string> = CURSORS;
+
+/** The crop frame's outline and handles (#102). The darkening outside it is drawn by the GPU. */
+function CropOverlay({ editor }: { editor: Editor }) {
+  const frame = editor.cropFrame;
+  const view = editor.view;
+  const [x0, y0] = docToScreen(view, frame.x, frame.y);
+  const [x1, y1] = docToScreen(view, frame.x + frame.width, frame.y + frame.height);
+  const at = (h: CropHandle): [number, number] => {
+    const [lx, ly] = handleLocal(h, 1, 1);
+    return [x0 + lx * (x1 - x0), y0 + ly * (y1 - y0)];
+  };
+  return (
+    <svg class="overlay" data-testid="crop-overlay" data-enabled={frame.enabled ? "true" : "false"}>
+      <rect class="crop-body" data-testid="crop-body" x={x0} y={y0} width={x1 - x0} height={y1 - y0} />
+      <rect class={`outline crop-outline${frame.enabled ? "" : " off"}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} />
+      {CROP_HANDLES.map((h) => {
+        const [x, y] = at(h);
+        return (
+          <rect
+            key={h}
+            class="handle"
+            data-crop-handle={h}
+            data-testid={`crop-handle-${h}`}
+            x={x - 5}
+            y={y - 5}
+            width="10"
+            height="10"
+            style={{ cursor: CROP_CURSORS[h] }}
+          />
+        );
+      })}
+    </svg>
   );
 }
 

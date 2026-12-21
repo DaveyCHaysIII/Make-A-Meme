@@ -32,7 +32,7 @@ export function App({ editor }: { editor: Editor }) {
   const widths = useRef(loadWidths());
 
   useEffect(() => {
-    const detach = attachShortcuts(editor, () => (input.current?.moveTool.dragging ?? false) || editor.scissors.draggingPoint || editor.brush.stroking);
+    const detach = attachShortcuts(editor, () => (input.current?.moveTool.dragging ?? false) || (input.current?.cropTool.dragging ?? false) || editor.scissors.draggingPoint || editor.brush.stroking);
     // Shortcuts and canvas input (attached in a child's effect, which runs first) are live now.
     document.documentElement.dataset.ready = "true";
     return detach;

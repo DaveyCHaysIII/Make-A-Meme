@@ -5,7 +5,7 @@
  */
 import type { Cutout } from "../model/cutout";
 import type { Doc, ImageId, Layer, LayerId } from "../model/document";
-import { invert, layerToDoc } from "../model/transform";
+import { invert, layerToDoc, type Affine } from "../model/transform";
 import { isNeutral, POSTERIZE_MIN } from "../model/adjust";
 import { ADJUST_GLSL, contrastFactor, hueMatrix } from "./adjust";
 import { BLEND_GLSL, BLEND_INDEX } from "./blend";
@@ -40,12 +40,17 @@ export type SourceLookup = (id: ImageId) => LayerSource | undefined;
 export type JpegLookup = (layer: Layer) => ImageId | undefined;
 
 /**
- * Options for one composite. Only the on-screen view passes any: export and copy call
- * composite()/readPixels() with none, so view aids never reach the user's image.
+ * Options for one composite. Export and copy pass only `region` (the crop frame), so view
+ * aids such as `ghost` never reach the user's image.
  */
 export interface CompositeOptions {
   /** Shows the hidden part of this layer's cut-out at `alpha` (0..1), so it can be edited. */
   ghost?: { layerId: LayerId; alpha: number };
+  /**
+   * The part of the document to draw, in canvas pixels (whole numbers). It may reach past
+   * the canvas: layers carry on there, over transparency. Default: the canvas.
+   */
+  region?: Rect;
 }
 
 const LAYER_FS = /* glsl */ `#version 300 es
@@ -151,6 +156,7 @@ export class Compositor {
   private targets: [RenderTarget, RenderTarget] | null = null;
   private result: RenderTarget | null = null;
   private _generation = 0;
+  private _region: Rect = { x: 0, y: 0, width: 0, height: 0 };
   readonly maxTextureSize: number;
 
   constructor(
@@ -201,12 +207,15 @@ export class Compositor {
     const { gl } = this;
     this._generation++;
     if (doc.width === 0 || doc.height === 0) return (this.result = null);
-    let [a, b] = this.ensureTargets(doc.width, doc.height);
+    const region = options.region ?? { x: 0, y: 0, width: doc.width, height: doc.height };
+    if (!(region.width > 0 && region.height > 0)) return (this.result = null);
+    this._region = region;
+    let [a, b] = this.ensureTargets(region.width, region.height);
     this.updateMasks(doc);
 
     gl.bindVertexArray(this.vao);
     gl.disable(gl.BLEND);
-    gl.viewport(0, 0, doc.width, doc.height);
+    gl.viewport(0, 0, region.width, region.height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, a.framebuffer);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -223,7 +232,7 @@ export class Compositor {
       const tex = this.textureFor(layer);
       if (!tex) continue;
       const ghost = options.ghost?.layerId === layer.id ? options.ghost.alpha : 0;
-      this.drawLayer(layer, tex, a, b, ghost);
+      this.drawLayer(layer, tex, a, b, ghost, region);
       [a, b] = [b, a];
     }
 
@@ -243,6 +252,11 @@ export class Compositor {
   /** The target from the last composite() call. */
   get lastResult(): RenderTarget | null {
     return this.result;
+  }
+
+  /** The part of the document lastResult holds, in canvas pixels. */
+  get lastRegion(): Rect {
+    return this._region;
   }
 
   /** Composites `doc` and reads it back as straight-alpha RGBA, rows top to bottom. */
@@ -434,9 +448,11 @@ export class Compositor {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, rect.x, rect.y, rect.width, rect.height, format, gl.UNSIGNED_BYTE, image.readRect(rect));
   }
 
-  private drawLayer(layer: Layer, tex: WebGLTexture, from: RenderTarget, to: RenderTarget, ghost: number): void {
+  private drawLayer(layer: Layer, tex: WebGLTexture, from: RenderTarget, to: RenderTarget, ghost: number, region: Rect): void {
     const { gl } = this;
-    const m = invert(layerToDoc(layer.transform, layer.width, layer.height));
+    const inv = invert(layerToDoc(layer.transform, layer.width, layer.height));
+    // Target pixel (0, 0) is canvas pixel (region.x, region.y).
+    const m: Affine = [inv[0], inv[1], inv[2] + inv[0] * region.x + inv[1] * region.y, inv[3], inv[4], inv[5] + inv[3] * region.x + inv[4] * region.y];
     // GLSL mat3 is column-major.
     const mat3 = new Float32Array([m[0], m[3], 0, m[1], m[4], 0, m[2], m[5], 1]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.framebuffer);

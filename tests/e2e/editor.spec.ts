@@ -59,14 +59,11 @@ test.describe("layout", () => {
     await expect(page.getByTestId("toolbar").getByRole("button")).toHaveCount(7 + 3);
   });
 
-  test("every tool is in the bar; tools not built yet say when they arrive", async ({ page }) => {
+  test("every tool is in the bar and can be picked", async ({ page }) => {
     await openApp(page);
     for (const t of ["move", "scissors", "brush", "eraser", "text", "crop", "eyedropper"])
       await expect(page.getByTestId(`tool-${t}`)).toBeVisible();
-    await page.getByTestId("tool-crop").click({ force: true }); // aria-disabled, but still clickable
-    await expect(page.getByTestId("status")).toContainText("Crop arrives in M7");
-    await expect(page.getByTestId("tool-move")).toHaveAttribute("aria-pressed", "true");
-    for (const t of ["brush", "eraser", "eyedropper"]) {
+    for (const t of ["crop", "brush", "eraser", "eyedropper"]) {
       await page.getByTestId(`tool-${t}`).click();
       await expect(page.getByTestId(`tool-${t}`)).toHaveAttribute("aria-pressed", "true");
     }
