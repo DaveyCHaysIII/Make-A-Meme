@@ -133,8 +133,11 @@ where a command writes pixels: `pixelPatchCommand` keeps the rectangle a brush s
 touched, before and after, and writes one or the other on undo and redo.
 **[`file-commands.ts`](../src/commands/file-commands.ts)** removes a file from the Files
 panel together with the layers placed from it, as one step.
+**[`canvas-commands.ts`](../src/commands/canvas-commands.ts)** is New canvas (Ctrl+N): it
+swaps the whole document for one blank image layer and keeps the old one for undo. The size
+presets and the blank pixels are in [`src/model/new-canvas.ts`](../src/model/new-canvas.ts).
 
-**Tests:** `tests/unit/commands.test.ts`.
+**Tests:** `tests/unit/commands.test.ts` and `new-canvas.test.ts`.
 
 ### 3. `src/tools/`: from mouse to command
 
