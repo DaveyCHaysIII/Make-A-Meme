@@ -5,8 +5,8 @@ import { attachShortcuts } from "../app/shortcuts";
 import { CanvasView } from "./CanvasView";
 import { FilesPanel } from "./FilesPanel";
 import { LayersPanel } from "./LayersPanel";
-import { ShortcutSheet } from "./ShortcutSheet";
 import { NewCanvasDialog } from "./NewCanvasDialog";
+import { ShortcutSheet } from "./ShortcutSheet";
 import { StatusBar } from "./StatusBar";
 import { Toolbar } from "./Toolbar";
 import { useEditor } from "./use-editor";
@@ -75,8 +75,8 @@ export function App({ editor }: { editor: Editor }) {
       <div class="resizer" data-testid="resize-layers" onPointerDown={startResize("layers")} />
       <LayersPanel editor={editor} />
       <StatusBar editor={editor} />
-      <ShortcutSheet editor={editor} />
       <NewCanvasDialog editor={editor} />
+      <ShortcutSheet editor={editor} />
     </div>
   );
 }

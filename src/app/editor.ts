@@ -99,8 +99,8 @@ export class Editor {
   private _tool: ToolId = "move";
   private _preview: Doc | null = null;
   private _panelsHidden = false;
-  private _shortcutsOpen = false;
   private _newCanvasOpen = false;
+  private _shortcutsOpen = false;
   private composited: Doc | null = null;
   private compositedGhost = "";
   /** compositor.generation right after our last composite, to notice composites by others. */
@@ -223,14 +223,14 @@ export class Editor {
     return this._panelsHidden;
   }
 
-  /** The shortcut sheet is open (? or F1, or the status bar's Shortcuts button). */
-  get shortcutsOpen(): boolean {
-    return this._shortcutsOpen;
-  }
-
   /** The New canvas dialog is open (Ctrl+N, #85). */
   get newCanvasOpen(): boolean {
     return this._newCanvasOpen;
+  }
+
+  /** The shortcut sheet is open (? or F1, or the status bar's Shortcuts button). */
+  get shortcutsOpen(): boolean {
+    return this._shortcutsOpen;
   }
 
   get message(): string {
@@ -311,12 +311,6 @@ export class Editor {
     this.emit();
   }
 
-  showShortcuts(open: boolean): void {
-    if (open === this._shortcutsOpen) return;
-    this._shortcutsOpen = open;
-    this.emit();
-  }
-
   showNewCanvas(open: boolean): void {
     if (open === this._newCanvasOpen) return;
     if (open) {
@@ -359,6 +353,12 @@ export class Editor {
     this.lastDocSize = "";
     this._message = `New ${width} × ${height} canvas`;
     this.requestRender();
+  }
+
+  showShortcuts(open: boolean): void {
+    if (open === this._shortcutsOpen) return;
+    this._shortcutsOpen = open;
+    this.emit();
   }
 
   // ---- history -----------------------------------------------------------------------
