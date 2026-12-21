@@ -53,6 +53,38 @@ export function docToScreen(view: ViewState, x: number, y: number): [number, num
   return [x * view.zoom + view.offsetX, y * view.zoom + view.offsetY];
 }
 
+/** What a wheel event comes from: a notched mouse wheel, or a touchpad's smooth scrolling (#48). */
+export type WheelSource = "mouse" | "touchpad";
+
+export interface WheelLike {
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly deltaMode: number;
+}
+
+/**
+ * Guesses a wheel event's source; browsers don't say. A mouse wheel moves in whole notches
+ * (100 px each in Chromium, about 40 in WebKitGTK, or lines), straight up or down. A touchpad sends small or
+ * fractional steps, often sideways too. A free-spinning mouse wheel can look like a
+ * touchpad: Ctrl+wheel always zooms, whatever the guess.
+ */
+export function wheelSource(e: WheelLike): WheelSource {
+  if (e.deltaMode !== 0) return "mouse";
+  if (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 40) return "mouse";
+  return "touchpad";
+}
+
+/** Events closer together than this belong to one gesture and keep its first guess. */
+export const WHEEL_GESTURE_MS = 200;
+
+/**
+ * Zoom factor for a touchpad pinch, which arrives as a wheel event with Ctrl held and small
+ * deltas: about 10% for a deltaY of 10, so a pinch follows the fingers.
+ */
+export function pinchFactor(deltaY: number): number {
+  return Math.pow(1.01, -deltaY);
+}
+
 /** Zoom factor for a wheel event's deltaY (pixels). Smooth for trackpads, ~10% per mouse notch. */
 export function wheelFactor(deltaY: number, deltaMode = 0): number {
   const px = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 400 : deltaY;
