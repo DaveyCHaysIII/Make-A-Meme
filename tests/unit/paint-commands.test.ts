@@ -127,6 +127,17 @@ describe("removeFileCommand", () => {
     expect(s.list).toEqual([]);
     expect(history.doc.layers).toHaveLength(1);
   });
+
+  it("removing the file of the only layers empties the canvas; undo restores its size (#70)", () => {
+    const s = shelf([file]);
+    const doc = { ...docWith(layer("s1", { fileId: "f1" })), width: 350, height: 550 };
+    const history = new History(doc);
+    history.execute(removeFileCommand(file, 0, s));
+    expect([history.doc.width, history.doc.height, history.doc.layers.length]).toEqual([0, 0, 0]);
+    history.undo();
+    expect([history.doc.width, history.doc.height]).toEqual([350, 550]);
+    expect(history.doc.layers.map((l) => l.id)).toEqual(["s1"]);
+  });
 });
 
 describe("History memory budget", () => {

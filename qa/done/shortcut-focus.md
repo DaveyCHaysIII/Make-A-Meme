@@ -25,7 +25,7 @@ every key. Open any photo and select its layer first.
 Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
 say "not tested".
 
-Tested on: <distro and version, X11 or Wayland, GPU>
+Tested on: EndeavourOS, ThinkPad X1 Carbon 6th gen (Intel UHD 620), Wayland, dev build of 2026-12-21
 
-- [ ] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows
-- [ ] Drag a slider, then click the canvas or a layer row, then press a tool key or Delete → it works (the Linux web view may not take focus away from a slider on its own; the app now does)
+- [x] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows
+- [x] Drag a slider, then click the canvas or a layer row, then press a tool key or Delete → it works (the Linux web view may not take focus away from a slider on its own; the app now does)

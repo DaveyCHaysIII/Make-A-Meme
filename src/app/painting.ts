@@ -12,7 +12,7 @@ import { compositeCommand } from "../commands/layer-commands";
 import { addPaintLayerCommand, pixelPatchCommand, setLayerImagesCommand } from "../commands/paint-commands";
 import type { Command } from "../commands/history";
 import type { Rect } from "../model/cutout";
-import { findLayer, insertLayer, type Doc, type ImageId, type Layer } from "../model/document";
+import { findLayer, insertLayer, requireImageLayer, type Doc, type ImageId, type Layer } from "../model/document";
 import { apply, centeredTransform, invert, layerToDoc } from "../model/transform";
 import type { StrokeStyle } from "../render/brush-reference";
 import type { Compositor } from "../render/compositor";
@@ -133,7 +133,7 @@ export class Painter {
         prep = setLayerImagesCommand(layer.id, { maskId: imageId }, LABELS[kind]);
         fresh = true;
       }
-      target = { ...layer, maskId: imageId };
+      target = { ...requireImageLayer(layer), maskId: imageId };
     }
     if (prep && !previewDoc) previewDoc = replaceLayer(doc, target);
 
@@ -259,7 +259,7 @@ export class Painter {
     const layer = findLayer(doc, s.layer.id);
     if (s.newLayer) return layer ? doc : insertLayer(doc, s.layer);
     if (!layer) return null;
-    return s.prep ? replaceLayer(doc, { ...layer, imageId: s.layer.imageId, maskId: s.layer.maskId }) : doc;
+    return s.prep ? replaceLayer(doc, { ...requireImageLayer(layer), imageId: s.layer.imageId, maskId: s.layer.maskId }) : doc;
   }
 
   /** Adds an image made for a stroke as a copy of `srcId`, on the GPU. */

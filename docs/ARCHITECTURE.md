@@ -23,8 +23,9 @@ src/
   app/        Editor (state + actions: history, files, selection, tool, view, preview),
               painting (runs strokes, makes their undo steps), canvas-input (wheel zoom,
               pan, routing drags to tools, drops), shortcuts.
-  platform/   File, dialog and clipboard access. Browser APIs where they work in WebView2;
-              Tauri calls added only when needed.
+  platform/   File, dialog, clipboard and save access. Browser APIs where they work in
+              WebView2; Tauri calls added only when needed. clipboard.ts and save.ts have a
+              browser version (async Clipboard API, a download) so Playwright tests them.
 src-tauri/    Rust: OS integration only.
 scripts/      Repo tooling (QA gates).
 tests/unit    Vitest: model, commands, pixel math (CPU reference implementations).
@@ -119,8 +120,42 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
 - `ScreenRenderer` (`src/render/viewport.ts`) draws the result to the window over a
   checkerboard, inside the neutral surround.
 - Export renders the same document at full resolution into an offscreen framebuffer and reads
-  the pixels back.
-- Text layers are rasterized with Canvas 2D into a texture when their text or style changes.
+  the pixels back (`Compositor.readPixels`), without view aids, after waiting for any
+  JPEG-ify still being made. Copy and Save share this (`Editor.exportPixels`).
+- Encoding (`src/app/export-encode.ts`, in a worker by `export.ts`, on the main thread where
+  a worker can't draw): an opaque meme is a PNG from the canvas's own encoder, which is fast
+  and exact when nothing is transparent; one with transparency goes through our PNG encoder
+  (Sub filter, zlib via `CompressionStream`), which keeps exact straight alpha. JPEG is
+  always 90% quality, flattened over white first. A 4K export is timed by a Playwright test.
+- Clipboard and saving (`src/platform/clipboard.ts`, `save.ts`; Rust `clipboard.rs`,
+  `save.rs`). In the app, raw RGBA goes to Rust over raw IPC (width and height in headers)
+  and `arboard` puts it on the system clipboard: PNG and DIBV5 on Windows, PNG on X11 and
+  Wayland. One clipboard object lives as long as the app, because on Linux the app itself
+  serves what it copied. Pasting reads an image first, then a list of copied files, which
+  go through the same import as dropped files. Save asks Rust for a path (the system Save
+  dialog), and the extension picked decides PNG or JPEG; Rust writes only the path that
+  dialog returned, once. Ctrl+V with only text does nothing unless a text box is being
+  edited (#66).
+- Text layers (`src/render/text.ts`) are drawn with Canvas 2D into an RGBA image whenever
+  their text or style changes: the outline is a stroke with round joins drawn under the
+  fill. The layer stores that image's id and size like an image layer does, so the
+  compositor, adjustments, filters, hit testing and the Move tool treat text as a picture.
+  Each change is a command bringing a newly drawn image (`editTextCommand`); the old image is
+  kept for undo and freed when that step is dropped. While typing, every version is a
+  preview, and the whole edit is one command when editing ends. Lines are laid out
+  (`layoutText`, `src/model/text.ts`) the way CSS lays out a text box, with the font's own
+  ascent and descent, so the on-canvas editor (a transparent `<textarea>` laid over the layer
+  with the same font, line height, padding and transform) puts its caret on the drawn text.
+  Dragging a text layer's corner with the Move tool previews by stretching, then redraws at
+  the new font size, so text stays sharp.
+- Fonts (docs/adr/0006): Rust lists installed families with `fontdb` on a background thread
+  (`list_fonts`). Before text is drawn in a family, `document.fonts.load` readies it; a
+  family that measures exactly like the generic fallbacks isn't drawable. The window
+  (WebView2 on Windows) only knows the fonts that were installed when it started, so a font
+  that is listed but not drawable was installed while the app is open: Rust reads its file
+  (`read_font`, only for fonts in the last listing) and the page loads it as a `FontFace`.
+  Anything still not drawable is reported and drawn in the bundled Anton instead. A font
+  change on a selected layer waits for its font, so no layer is ever drawn in a fallback.
 
 ## Decisions
 

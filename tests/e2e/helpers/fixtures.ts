@@ -30,8 +30,12 @@ export function rings(size: number): RawImage {
   return { width: size, height: size, data };
 }
 
-export async function openApp(page: Page): Promise<void> {
-  await page.goto("/");
+/**
+ * Opens the app and waits until it's ready. `waitUntil: "domcontentloaded"` doesn't wait for
+ * the page's fonts, for tests that hold a font back (the tool bar's app name uses Anton).
+ */
+export async function openApp(page: Page, opts: { waitUntil?: "load" | "domcontentloaded" } = {}): Promise<void> {
+  await page.goto("/", { waitUntil: opts.waitUntil ?? "load" });
   await expect(page.getByTestId("status")).toHaveAttribute("data-gl", "ok");
   // The status bar is drawn before the keyboard shortcuts are attached; a Ctrl+O sent in
   // between was lost and the test timed out waiting for the file dialog.
@@ -42,7 +46,7 @@ export function hooks(page: Page) {
   const call = <K extends keyof TestHooks>(name: K, ...args: Parameters<TestHooks[K]>) =>
     page.evaluate(
       ([n, a]) => {
-        const h = (window as unknown as { __memeforge: Record<string, (...x: unknown[]) => unknown> }).__memeforge;
+        const h = (window as unknown as { __makeAMeme: Record<string, (...x: unknown[]) => unknown> }).__makeAMeme;
         return h[n as string]!(...(a as unknown[]));
       },
       [name, args] as const,
@@ -68,6 +72,16 @@ export function hooks(page: Page) {
     jpegSettled: () => call("jpegSettled"),
     jpegPixels: (name: string) => call("jpegPixels", name),
     jpegInWorker: () => call("jpegInWorker"),
+    addTextLayer: (spec: Parameters<TestHooks["addTextLayer"]>[0]) => call("addTextLayer", spec),
+    addFont: (family: string, base64: string) => call("addFont", family, base64),
+    listFont: (family: string, refresh?: boolean) => call("listFont", family, refresh),
+    textEditing: () => call("textEditing"),
+    fontReads: () => call("fontReads"),
+    installFontWhileOpen: (family: string, base64: string) => call("installFontWhileOpen", family, base64),
+    pickFonts: (families: string[]) => call("pickFonts", families),
+    answerNextSave: (name: string | null) => call("answerNextSave", name),
+    addNoiseLayer: (w: number, h: number, name: string) => call("addNoiseLayer", w, h, name),
+    timeExport: (format: "png" | "jpeg") => call("timeExport", format),
   };
 }
 

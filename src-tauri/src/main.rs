@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    memeforge_lib::run()
+    make_a_meme_lib::run()
 }

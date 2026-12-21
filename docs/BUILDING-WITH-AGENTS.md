@@ -1,6 +1,6 @@
-# Building MemeForge with AI agents
+# Building Make-A-Meme with AI agents
 
-MemeForge is written mostly by AI coding agents (Claude Code). The owner decides what gets
+Make-A-Meme is written mostly by AI coding agents (Claude Code). The owner decides what gets
 built, checks every feature by hand on real machines, reads the code, and merges. This page
 is how that works, and how the process has changed as we found its gaps.
 
@@ -99,3 +99,9 @@ human-made, so neither the project nor the app generates images.
 The owner merged the M3b/M4 code tour (#37) a moment before the agent pushed an update to
 it, so the update missed the merge. Once a PR is reported ready, the agent doesn't push to
 it again without saying so in the same message ("PR #N changed, don't merge yet").
+
+### 2026-12-19: 1.0 needs Linux QA
+Linux QA has been optional since the Linux builds started, and some Linux sections were left
+unticked. The owner wants 1.0 to ship with both the Windows and the Linux build feature-tested
+and complete, so before the 1.0 release every QA checklist's Linux section is ticked too,
+including the old ones (`docs/WORKFLOW.md`). Releases before 1.0 keep it optional.

@@ -59,6 +59,10 @@ const paths: Record<string, JSX.Element> = {
   flipV: <path d="M2 10h16M5 7.5L15 3v4.5zM5 12.5L15 17v-4.5z" />,
   reset: <path d="M4 10a6 6 0 106-6H6.5M6.5 1.5L4 4l2.5 2.5" />,
   plus: <path d="M10 4v12M4 10h12" />,
+  alignLeft: <path d="M3 5h14M3 9h9M3 13h14M3 17h9" />,
+  alignCenter: <path d="M3 5h14M5.5 9h9M3 13h14M5.5 17h9" />,
+  alignRight: <path d="M3 5h14M8 9h9M3 13h14M8 17h9" />,
+  refresh: <path d="M16 10a6 6 0 11-1.8-4.3M16 3v3.5h-3.5" />,
 };
 
 export function Icon({ name, title }: { name: ToolId | keyof typeof paths; title?: string }) {

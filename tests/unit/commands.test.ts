@@ -130,6 +130,30 @@ describe("layer commands", () => {
     expect(h.doc.layers).toHaveLength(0);
   });
 
+  it("deleting the last layer empties the canvas, and undo brings back layer and size (#70)", () => {
+    const h = new History(EMPTY_DOC);
+    h.execute(importImageCommand(bare));
+    const id = h.doc.layers[0]!.id;
+    h.execute(removeLayerCommand(id));
+    expect([h.doc.width, h.doc.height, h.doc.layers.length]).toEqual([0, 0, 0]);
+    // The next image sets the canvas again, centred.
+    h.execute(importImageCommand({ ...bare, id: "b", width: 200, height: 100 }, { x: 5, y: 5 }));
+    expect([h.doc.width, h.doc.height]).toEqual([200, 100]);
+    expect(h.doc.layers[0]?.transform).toMatchObject({ x: 100, y: 50 });
+    h.undo();
+    h.undo();
+    expect([h.doc.width, h.doc.height]).toEqual([640, 480]);
+    expect(h.doc.layers.map((l) => l.id)).toEqual([id]);
+  });
+
+  it("deleting a layer that isn't the last keeps the canvas size", () => {
+    const h = new History(EMPTY_DOC);
+    h.execute(importImageCommand(bare));
+    h.execute(importImageCommand({ ...bare, id: "b" }));
+    h.execute(removeLayerCommand("b"));
+    expect([h.doc.width, h.doc.height]).toEqual([640, 480]);
+  });
+
   it("throws on unknown layers", () => {
     expect(() => new History(base).execute(removeLayerCommand("zzz"))).toThrow();
   });

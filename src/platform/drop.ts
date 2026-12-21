@@ -77,7 +77,7 @@ export function onNativeFileDrop(handlers: NativeDropHandlers): () => void {
       keep(onNativeFileHover(handlers));
       const [{ listen }, { invoke }] = await Promise.all([import("@tauri-apps/api/event"), import("@tauri-apps/api/core")]);
       keep(
-        await listen<FilesDropped>("memeforge://files-dropped", async ({ payload }) => {
+        await listen<FilesDropped>("make-a-meme://files-dropped", async ({ payload }) => {
           const files = await Promise.all(
             payload.paths.map(async (path) => {
               const name = path.split(/[\\/]/).pop() ?? path;

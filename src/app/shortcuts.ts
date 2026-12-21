@@ -10,6 +10,9 @@ export interface Shortcut {
 /** Shown in tooltips and, later, the shortcut sheet. */
 export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Ctrl+O", action: "Open images" },
+  { keys: "Ctrl+V", action: "Paste an image as a layer" },
+  { keys: "Ctrl+C / Ctrl+Shift+C", action: "Copy the finished meme" },
+  { keys: "Ctrl+S", action: "Save as PNG or JPEG" },
   { keys: "Ctrl+Z", action: "Undo" },
   { keys: "Ctrl+Y / Ctrl+Shift+Z", action: "Redo" },
   { keys: "Ctrl+0", action: "Fit to window" },
@@ -41,13 +44,25 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
     trackAlt(e);
     if (isTyping(e.target)) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    const key = e.key.toLowerCase();
+    // With a non-Latin layout (Russian, Greek…) e.key is that layout's letter; Ctrl
+    // shortcuts go by the key's place, as other Windows apps do.
+    const latin = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : "";
+    const key = ctrl && !/^[a-z]$/i.test(e.key) && latin ? latin : e.key.toLowerCase();
     const handled = () => e.preventDefault();
 
     if (ctrl && !e.altKey) {
       if (key === "o") {
         handled();
         if (!e.repeat) void editor.openFiles();
+      } else if (key === "v" && !e.shiftKey) {
+        handled();
+        if (!e.repeat && !isDragging()) void editor.paste();
+      } else if (key === "c") {
+        handled();
+        if (!e.repeat && !isDragging()) void editor.copyImage();
+      } else if (key === "s" && !e.shiftKey) {
+        handled();
+        if (!e.repeat && !isDragging()) void editor.save();
       } else if (key === "z" && !e.shiftKey) {
         handled();
         if (!isDragging()) editor.undo();

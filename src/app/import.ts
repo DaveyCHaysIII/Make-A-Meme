@@ -1,4 +1,4 @@
-import { decodeImage, type ImageStore } from "./images";
+import { decodeImage, decodePixels, type ImageStore } from "./images";
 import { makeThumbnail, type FileEntry, type FileLibrary } from "./files";
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i;
@@ -16,6 +16,12 @@ export function layerNameFromFile(name: string): string {
   return name.replace(/\.[^.]+$/, "") || "Image";
 }
 
+/** Pixels from the clipboard, imported like a file with this name. */
+export interface PastedPixels {
+  readonly name: string;
+  readonly pixels: ImageData;
+}
+
 export interface ImportResult {
   added: FileEntry[];
   failed: string[];
@@ -23,7 +29,7 @@ export interface ImportResult {
 
 /** Decodes the files, in order, and adds them to the Files library. */
 export async function importToLibrary(
-  files: readonly File[],
+  files: readonly (File | PastedPixels)[],
   library: FileLibrary,
   images: ImageStore,
   maxSide: number,
@@ -33,14 +39,15 @@ export async function importToLibrary(
   const failed: string[] = [];
 
   for (const file of files) {
-    if (!isImageFile(file)) {
+    const pasted = !(file instanceof File);
+    if (!pasted && !isImageFile(file)) {
       failed.push(file.name);
       continue;
     }
     try {
-      const bitmap = await decodeImage(file, maxSide);
+      const bitmap = pasted ? await decodePixels(file.pixels, maxSide) : await decodeImage(file, maxSide);
       const entry = library.add({
-        name: layerNameFromFile(file.name),
+        name: pasted ? file.name : layerNameFromFile(file.name),
         imageId: images.add(bitmap),
         width: bitmap.width,
         height: bitmap.height,

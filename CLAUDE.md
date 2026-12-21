@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-MemeForge is a quick, snappy Windows image editor for making memes: import or paste images,
+Make-A-Meme is a quick, snappy Windows image editor for making memes: import or paste images,
 cut them out, adjust colors, add meme text, composite, export or copy. It is **not** a full
 image editor. The full spec is `docs/SPEC.md`; read it before starting a milestone.
 

@@ -5,7 +5,7 @@
  * The Files list lives outside the document, so the command changes it through `FileShelf`
  * as a side effect, like pixel commands write pixels.
  */
-import { insertLayer, removeLayer, type ImageId, type Layer } from "../model/document";
+import { emptyIfNoLayers, insertLayer, removeLayer, withSize, type ImageId, type Layer } from "../model/document";
 import type { Command } from "./history";
 
 export interface ShelfFile {
@@ -26,6 +26,7 @@ export function placedFrom(layer: Layer, file: ShelfFile): boolean {
 
 export function removeFileCommand<F extends ShelfFile>(file: F, index: number, shelf: FileShelf<F>): Command {
   let removed: { layer: Layer; index: number }[] = [];
+  let size = { width: 0, height: 0 };
   return {
     label: "Remove file",
     // The file's pixels must outlive the command while undo can bring the file back.
@@ -34,13 +35,15 @@ export function removeFileCommand<F extends ShelfFile>(file: F, index: number, s
     releasesOnDrop: [file.imageId],
     apply: (doc) => {
       removed = doc.layers.flatMap((layer, i) => (placedFrom(layer, file) ? [{ layer, index: i }] : []));
+      size = { width: doc.width, height: doc.height };
       shelf.remove(file);
-      return removed.reduce((d, r) => removeLayer(d, r.layer.id), doc);
+      // Removing the layers may leave none: then the canvas empties too.
+      return emptyIfNoLayers(removed.reduce((d, r) => removeLayer(d, r.layer.id), doc));
     },
     revert: (doc) => {
       shelf.insert(file, index);
       // Lowest first, so each goes back to its old position.
-      return removed.reduce((d, r) => insertLayer(d, r.layer, r.index), doc);
+      return removed.reduce((d, r) => insertLayer(d, r.layer, r.index), withSize(doc, size));
     },
   };
 }

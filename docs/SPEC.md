@@ -1,4 +1,4 @@
-# MemeForge spec (MVP)
+# Make-A-Meme spec (MVP)
 
 ## Context
 Photoshop costs a subscription, GIMP is hard to remember, Aseprite is built for pixel art, and Paint has no layers. The goal is a **quick meme-making tool**, not a full editor: import or paste several images, mask and adjust them, add meme text, then export or copy the result. A second goal is to show **agentic software development**, so the repo, its process docs and its PR history are part of what we deliver. There are no services, no APIs and no AI-generated images. Agents write the tooling.
@@ -80,7 +80,7 @@ Project files (`.meme`) can be added later as a zip holding `doc.json` and the l
 └──────────────────────────────────────────────────────────────────────┘
 ```
 - **Top bar: every tool is here**, each with an icon and a one-letter shortcut (V Move, S Scissors, B Brush, E Eraser, T Text, C Crop, I Eyedropper). The selected tool's options (size, hardness, color, feather and so on) appear at the right end of the same bar, so there's no separate options panel.
-- **Left: Files panel**, the images you've brought in this session: imported files, drag-and-dropped files and clipboard pastes, shown as thumbnails. Double-click or drag one onto the canvas to make it a layer; the same file can be used more than once. Importing a file only adds it to this panel, apart from the first one, which becomes a layer automatically and sets the canvas size.
+- **Left: Files panel**, the images you've brought in this session: imported files, drag-and-dropped files and clipboard pastes, shown as thumbnails. Double-click or drag one onto the canvas to make it a layer; the same file can be used more than once. Importing a file only adds it to this panel, apart from the first one, which becomes a layer automatically and sets the canvas size. When the last layer is removed (deleted, or removed with its file), the canvas goes back to empty, so the next image placed sets the canvas size again (#70).
 - **Center: the working surface**, which takes most of the window. **The mouse wheel zooms toward the cursor**, with smooth steps from 5% to 3200%. Space-drag or middle-drag pans. Ctrl+0 fits the image to the window and Ctrl+1 shows 100%. The area outside the canvas is shown as a neutral grey.
 - **Right: Layers panel** with properties for the selected layer underneath: opacity, blend mode, color adjustments and filters.
 - Both side panels can be resized, and Tab hides them to show only the canvas.
@@ -104,6 +104,8 @@ Project files (`.meme`) can be added later as a zip holding `doc.json` and the l
    - Strokes are drawn as round dabs along the mouse path, smoothed between points, on the GPU. Only the area a stroke touches is saved for undo.
 5. **Color adjustments for each layer**: saturation (0 = B&W), brightness, contrast, hue and a "Black & White" toggle. They're live sliders that never change the original pixels.
 6. **Text layers**: Impact-style white fill with a black outline, editable on the canvas, with font, size, color and outline width. Includes top/bottom caption presets.
+   - Text placed with a click wraps at the image's width (less the caption margin) but is only as wide as its longest line, like a click-made text box in a slide editor. If it grows past an edge it slides back onto the image. Dragging a side handle fixes the box width instead (#74).
+   - A text layer holds at most 3,000 characters. Typing stops there, and a paste that would go past it is refused whole with a message, so a long log pasted by mistake never lands half-inserted (#76).
 7. **Fun filters**: Deep-fry (saturation, contrast, sharpening and noise), JPEG-ify (a quality slider) and posterize.
 8. **Undo/redo** for everything (Ctrl+Z, Ctrl+Y).
 9. **Export**: PNG or JPEG to a file, and **Ctrl+Shift+C** to copy the composite to the clipboard.
@@ -161,7 +163,7 @@ The gate checks are small scripts (`scripts/qa-check.ts`, run by `.github/workfl
 - **M4 Adjustments + filters**: saturation, B&W, hue, brightness and contrast, plus deep-fry, JPEG-ify and posterize.
 - **M5 Text layers + caption presets + bundled fonts**.
 - **M6 Clipboard + export**: paste as a layer, copy the composite, save PNG/JPEG. Includes the Rust clipboard commands, which must work on Windows and on Linux (X11 and Wayland).
-- **M7 Polish**: shortcut sheet, speed pass against the targets, installer icon, README with GIFs.
+- **M7 Polish**: shortcut sheet (listing Fit / Ctrl+0, #84), speed pass against the targets, installer icon, README with GIFs, touchpad use (#48: two-finger scroll and pinch), tested on a Linux laptop and on Windows, and **no image leaks** (#73: every image has a known holder, a leak check in the tests, and one preview image per text edit), Ctrl+0 and Ctrl+1 working while text is edited (#84), and a **new blank canvas** with a chosen size and a colour or transparent background (#85). Then **1.0**, released only once every QA checklist is ticked on Windows and on Linux (`docs/WORKFLOW.md`).
 
 ## Verification
 - On every PR, CI runs unit tests, the Playwright golden-image tests and the Windows and Linux builds.

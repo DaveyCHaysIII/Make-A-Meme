@@ -111,6 +111,10 @@ export class ScissorsTool {
       editor.select(hit);
       layer = this.layer()!;
     }
+    if (layer.kind === "text") {
+      editor.setMessage("Scissors don't work on text layers yet");
+      return;
+    }
 
     const click = this.lastClick;
     this.lastClick = { time, at };

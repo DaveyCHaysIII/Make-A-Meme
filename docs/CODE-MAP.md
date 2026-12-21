@@ -1,6 +1,6 @@
 # Code map: a reading guide
 
-A guided route through MemeForge's code for someone who knows JavaScript. It says what
+A guided route through Make-A-Meme's code for someone who knows JavaScript. It says what
 to read, in what order, and what to look for. [`ARCHITECTURE.md`](ARCHITECTURE.md) is the
 reference for how the parts fit; this is the route through them.
 
@@ -95,7 +95,13 @@ Last, **[`adjust.ts`](../src/model/adjust.ts)**: a layer's colour adjustments (b
 contrast, saturation, hue, black & white) and filters (deep-fry, JPEG, posterize) are just
 numbers on the layer. They never touch its pixels; the renderer applies them as it draws.
 
-**Tests to read alongside:** `tests/unit/transform.test.ts` and `tests/unit/cutout.test.ts`
+**[`text.ts`](../src/model/text.ts)** is for text layers (`TextLayer` in `document.ts`): a
+`TextStyle` (font, size, colours, outline width, alignment) and `layoutText`, which breaks
+text into lines that wrap at spaces to a box. Measuring text needs the browser, so layout is
+given a `measure` function; the tests pass a fake one. A text layer also stores the image its
+text was last drawn into, so to the rest of the app it is just another picture.
+
+**Tests to read alongside:** `tests/unit/transform.test.ts`, `tests/unit/cutout.test.ts` and `tests/unit/text.test.ts`
 show each function with small examples.
 
 ### 2. `src/commands/`: undo and redo
@@ -193,6 +199,10 @@ The rest of the folder:
 - [`painting.ts`](../src/app/painting.ts): runs a brush or eraser stroke. It decides which
   pixels to paint (copying a file's image first, so the file never changes), drives the GPU
   brush, and turns the finished stroke into one undo step.
+- [`text-editing.ts`](../src/app/text-editing.ts): creating and editing text. Each change
+  draws the text into a new image (`src/render/text.ts`, with Canvas 2D) and shows it as a
+  preview; finishing the edit commits one command. [`fonts.ts`](../src/app/fonts.ts) loads a
+  font before text is drawn in it, and spots a font that isn't installed by measuring.
 - [`jpeg.ts`](../src/app/jpeg.ts) with [`jpeg-encode.ts`](../src/app/jpeg-encode.ts) and
   [`jpeg-worker.ts`](../src/app/jpeg-worker.ts): "needs more JPEG". It re-encodes a layer's
   pixels as a bad JPEG in a background worker and keeps the result for the renderer.
@@ -245,11 +255,16 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
 ### 7. Platform and Rust
 
 - [`src/platform/`](../src/platform/) is the only code allowed to talk to Tauri: the window
-  title, and the file picker, which uses a plain `<input type="file">`, so it works in a
-  browser too. Keeping this layer thin is what lets Playwright test the whole app without
+  title, the file picker (a plain `<input type="file">`, so it works in a browser too),
+  the clipboard ([`clipboard.ts`](../src/platform/clipboard.ts)) and saving
+  ([`save.ts`](../src/platform/save.ts)), each with a browser version. Keeping this layer thin is what lets Playwright test the whole app without
   Tauri.
-- [`src-tauri/src/`](../src-tauri/src/): 15 lines of Rust that start the app window. The
-  Rust grows in M6 (clipboard). See `docs/SPEC.md`.
+- [`src-tauri/src/`](../src-tauri/src/): a little Rust that starts the app window, reads
+  files dropped on Linux, lists the installed fonts (`list_fonts`, on a background
+  thread; see docs/adr/0006), reads and writes the clipboard
+  ([`clipboard.rs`](../src-tauri/src/clipboard.rs), with `arboard`) and shows the Save
+  dialog and writes the file ([`save.rs`](../src-tauri/src/save.rs)). No image processing:
+  the page encodes the file ([`export-encode.ts`](../src/app/export-encode.ts)).
 
 ## Two walk-throughs
 

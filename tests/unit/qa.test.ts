@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkQaAttached, checkQaComplete, newlyTicked, parseQaFile, qaReport } from "../../scripts/qa-lib";
+import { checkQaAttached, checkQaComplete, needsLinuxQa, newlyTicked, parseQaFile, qaReport } from "../../scripts/qa-lib";
 
 const file = (path: string, content: string) => ({ path, content });
 
@@ -147,5 +147,49 @@ describe("owner code review checklists", () => {
   it("block gate 2 until every area is read", () => {
     const review = "# QA: Owner code review, M3b and M4\n- [x] model\n- [ ] render\n";
     expect(checkQaComplete([file("qa/pending/code-review-m3b-m4.md", review)]).ok).toBe(false);
+  });
+});
+
+describe("1.0 needs Linux QA (gate 2)", () => {
+  const linuxOpen = "# QA: F\n- [x] done\n## Linux (optional)\n- [x] works\n- [ ] the .deb\n";
+  const linuxDone = "# QA: G\n- [x] done\n## Linux (optional)\n- [x] works\n- [x] the .deb (waived: no apt on Arch)\n";
+
+  it("ignores Linux sections before 1.0", () => {
+    const r = checkQaComplete([file("qa/pending/f.md", linuxOpen)], { version: "0.9.0", done: [file("qa/done/f.md", linuxOpen)] });
+    expect(r.ok).toBe(true);
+  });
+
+  it("from 1.0, blocks on an unticked Linux task in qa/done or qa/pending and names it", () => {
+    const fromDone = checkQaComplete([], { version: "1.0.0", done: [file("qa/done/f.md", linuxOpen)] });
+    expect(fromDone.ok).toBe(false);
+    expect(fromDone.messages.join("\n")).toContain("qa/done/f.md");
+    expect(fromDone.messages.join("\n")).toContain("line 5: the .deb");
+    expect(checkQaComplete([file("qa/pending/f.md", linuxOpen)], { version: "1.2.3", done: [] }).ok).toBe(false);
+  });
+
+  it("from 1.0, passes when every Linux task is ticked or waived, and notes files without one", () => {
+    const r = checkQaComplete([], { version: "1.0.0", done: [file("qa/done/g.md", linuxDone), file("qa/done/m0.md", "# QA: M0\n- [x] done\n")] });
+    expect(r.ok).toBe(true);
+    expect(r.messages.join("\n")).toContain("NOTE no Linux section");
+    expect(r.messages.join("\n")).toContain("qa/done/m0.md");
+  });
+
+  it("reads the major version", () => {
+    expect(needsLinuxQa("0.3.0")).toBe(false);
+    expect(needsLinuxQa("1.0.0")).toBe(true);
+    expect(needsLinuxQa("2.0.0-beta.1")).toBe(true);
+    expect(needsLinuxQa("v1.0.0")).toBe(true);
+  });
+});
+
+describe("a Linux-only checklist (the 1.0 backfill)", () => {
+  const backfill = "# QA: Backfill\n## Linux (optional)\n**Group**\n- [ ] a step\n";
+  it("doesn't block a release before 1.0 and says it stays pending", () => {
+    const r = checkQaComplete([file("qa/pending/b.md", backfill)], { version: "0.4.0", done: [] });
+    expect(r.ok).toBe(true);
+    expect(r.messages.join("\n")).toContain("stays here until they're ticked");
+  });
+  it("blocks 1.0 until ticked", () => {
+    expect(checkQaComplete([file("qa/pending/b.md", backfill)], { version: "1.0.0", done: [] }).ok).toBe(false);
   });
 });

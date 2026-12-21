@@ -31,6 +31,14 @@ export function StatusBar({ editor }: { editor: Editor }) {
           <span>
             {doc.layers.length} layer{doc.layers.length === 1 ? "" : "s"}
           </span>
+          <span class="actions">
+            <button class="link" data-testid="copy-meme" title="Copy the finished meme (Ctrl+C)" onClick={() => void editor.copyImage()}>
+              Copy
+            </button>
+            <button class="link" data-testid="save-meme" title="Save as PNG or JPEG (Ctrl+S)" onClick={() => void editor.save()}>
+              Save…
+            </button>
+          </span>
         </>
       )}
       {extra.map((t) => (

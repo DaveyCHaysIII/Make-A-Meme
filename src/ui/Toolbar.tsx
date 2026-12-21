@@ -3,12 +3,13 @@ import { MAX_FEATHER } from "../model/cutout";
 import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, type BrushSettings } from "../app/painting";
 import { Icon } from "./icons";
 import { ValueField } from "./ValueField";
+import { TextOptions } from "./TextOptions";
 
 export function Toolbar({ editor }: { editor: Editor }) {
   const layer = editor.selectedLayer;
   return (
     <header class="toolbar" data-testid="toolbar">
-      <div class="brand">MemeForge</div>
+      <div class="brand">Make-A-Meme</div>
       <div class="tools" role="toolbar" aria-label="Tools">
         {TOOLS.map((t) => (
           <button
@@ -43,6 +44,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
         {editor.tool === "scissors" && <ScissorsOptions editor={editor} />}
         {editor.tool === "brush" && <BrushOptions editor={editor} eraser={false} />}
         {editor.tool === "eraser" && <BrushOptions editor={editor} eraser={true} />}
+        {editor.tool === "text" && <TextOptions editor={editor} />}
         {editor.tool === "eyedropper" && (
           <>
             <ColorField editor={editor} />

@@ -9,7 +9,7 @@ import { StatusBar } from "./StatusBar";
 import { Toolbar } from "./Toolbar";
 import { useEditor } from "./use-editor";
 
-const WIDTHS_KEY = "memeforge.panelWidths";
+const WIDTHS_KEY = "make-a-meme.panelWidths";
 const MIN_PANEL = 140;
 const MAX_PANEL = 480;
 

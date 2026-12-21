@@ -8,7 +8,7 @@
  * reverted and every patch before it applied.
  */
 import type { Rect } from "../model/cutout";
-import { findLayer, insertLayer, layerIndex, removeLayer, type Doc, type ImageId, type Layer, type LayerId } from "../model/document";
+import { findLayer, insertLayer, layerIndex, removeLayer, requireImageLayer, type Doc, type ImageId, type Layer, type LayerId } from "../model/document";
 import type { Command } from "./history";
 
 /** Writes `pixels` into `rect` of an image and returns the pixels that were there. */
@@ -59,7 +59,7 @@ export function setLayerImagesCommand(
       const layer = findLayer(doc, id);
       if (!layer) throw new Error(`No layer ${id}`);
       before = layer;
-      return replace(doc, { ...layer, ...images });
+      return replace(doc, { ...requireImageLayer(layer), ...images });
     },
     revert: (doc) => {
       if (!before) throw new Error("setLayerImagesCommand reverted before it was applied");
