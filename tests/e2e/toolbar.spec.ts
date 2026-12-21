@@ -46,8 +46,14 @@ test.describe("tool bar fits on one line", () => {
 
   test("a focused option's focus ring isn't clipped by the options area", async ({ page }) => {
     await page.getByTestId("tool-scissors").click();
-    const area = (await page.getByTestId("tool-options").boundingBox())!;
-    const btn = (await page.getByTestId("crop-cutout").boundingBox())!;
+    await expect(page.getByTestId("crop-cutout")).toBeVisible();
+    // Both boxes from one layout, once the fonts have loaded: measured in two steps, a font
+    // arriving in between (on a busy machine) can move one and not the other.
+    const { area, btn } = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const box = (id: string) => document.querySelector(`[data-testid=${id}]`)!.getBoundingClientRect();
+      return { area: box("tool-options").toJSON() as DOMRect, btn: box("crop-cutout").toJSON() as DOMRect };
+    });
     // Chromium's focus ring is drawn up to 2 px outside the control.
     expect(btn.y - area.y).toBeGreaterThanOrEqual(2);
     expect(area.y + area.height - (btn.y + btn.height)).toBeGreaterThanOrEqual(2);
