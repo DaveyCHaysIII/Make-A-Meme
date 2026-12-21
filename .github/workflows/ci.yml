@@ -13,7 +13,7 @@ concurrency:
 jobs:
   web:
     name: Lint, typecheck, unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +25,7 @@ jobs:
 
   e2e:
     name: Playwright (golden images)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,11 +44,11 @@ jobs:
 
   rust:
     name: Rust (clippy)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: clippy }
+      # Installs the Rust version pinned in rust-toolchain.toml, with clippy.
+      - run: rustup toolchain install
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
@@ -62,7 +62,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the Rust version pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
@@ -78,12 +79,13 @@ jobs:
 
   windows-build:
     name: Windows build
-    runs-on: windows-latest
+    runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the Rust version pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm ci
