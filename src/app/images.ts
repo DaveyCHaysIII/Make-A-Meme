@@ -36,6 +36,19 @@ export class ImageStore {
   get size(): number {
     return this.sources.size;
   }
+
+  /** Whether the store has pixels for `id`. */
+  has(id: ImageId): boolean {
+    return this.sources.has(id);
+  }
+
+  /**
+   * Images in the store that none of `holders` holds: leaked (#73). Only the leak check in
+   * the tests uses this; nothing frees images by it.
+   */
+  unreferenced(holders: ReadonlySet<ImageId>): ImageId[] {
+    return [...this.sources.keys()].filter((id) => !holders.has(id));
+  }
 }
 
 /** Longest side we accept; larger images are scaled down on import. */
