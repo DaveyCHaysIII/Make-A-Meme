@@ -96,6 +96,7 @@ export class Editor {
   private _tool: ToolId = "move";
   private _preview: Doc | null = null;
   private _panelsHidden = false;
+  private _shortcutsOpen = false;
   private composited: Doc | null = null;
   private compositedGhost = "";
   /** compositor.generation right after our last composite, to notice composites by others. */
@@ -218,6 +219,11 @@ export class Editor {
     return this._panelsHidden;
   }
 
+  /** The shortcut sheet is open (? or F1, or the status bar's Shortcuts button). */
+  get shortcutsOpen(): boolean {
+    return this._shortcutsOpen;
+  }
+
   get message(): string {
     return this._message;
   }
@@ -293,6 +299,12 @@ export class Editor {
 
   togglePanels(): void {
     this._panelsHidden = !this._panelsHidden;
+    this.emit();
+  }
+
+  showShortcuts(open: boolean): void {
+    if (open === this._shortcutsOpen) return;
+    this._shortcutsOpen = open;
     this.emit();
   }
 

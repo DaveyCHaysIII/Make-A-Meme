@@ -46,6 +46,9 @@ export function StatusBar({ editor }: { editor: Editor }) {
           {t}
         </span>
       ))}
+      <button class="link help" data-testid="shortcuts-button" title="Keyboard shortcuts (? or F1)" onClick={() => editor.showShortcuts(true)}>
+        Shortcuts
+      </button>
       <span class="version" data-testid="app-version" title={appTitle()}>
         {versionLabel()}
       </span>

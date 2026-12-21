@@ -172,8 +172,10 @@ should happen.
 Plain Preact components. Start at **[`App.tsx`](../src/ui/App.tsx)** for the layout, then
 read the parts it includes: [`Toolbar.tsx`](../src/ui/Toolbar.tsx),
 [`FilesPanel.tsx`](../src/ui/FilesPanel.tsx), [`LayersPanel.tsx`](../src/ui/LayersPanel.tsx),
-[`StatusBar.tsx`](../src/ui/StatusBar.tsx) and [`CanvasView.tsx`](../src/ui/CanvasView.tsx),
-which holds the canvas and the overlay for handles and Scissors points.
+[`StatusBar.tsx`](../src/ui/StatusBar.tsx), [`ShortcutSheet.tsx`](../src/ui/ShortcutSheet.tsx)
+(the ? / F1 list, built from `SHORTCUTS` and `TOOLS` so it can't drift) and
+[`CanvasView.tsx`](../src/ui/CanvasView.tsx), which holds the canvas and the overlay for
+handles and Scissors points.
 
 **Notice:**
 - Components **read** editor state (`editor.doc`, `editor.selectedLayer`, `editor.tool`) and
