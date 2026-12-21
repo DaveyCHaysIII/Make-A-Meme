@@ -60,6 +60,13 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
 - The Files list is outside the document too. Removing a file is a command that also
   removes the layers placed from it (`layer.fileId`), and puts both back on undo. Once that
   step falls off the undo stack, its `releasesOnDrop` frees the file's pixels.
+- **Every image has a known holder** (#73). Pixels live in the image store by id, outside
+  JavaScript's garbage collector, so they are freed by hand. `Editor.imageHolders()` lists
+  everything that may hold one: the document and every undo or redo step (History works
+  out which images each step took out or brought in), the Files panel, the preview on
+  screen, the text being typed and a stroke in progress. After every e2e test the leak
+  check requires each stored image to have a holder and each image on screen to exist.
+  Nothing frees images by this list: it only catches mistakes.
 - Selection, the active tool and the view (zoom/pan) are editor state, not document state,
   so they are not undoable.
 - Continuous edits (a drag, a slider) show a **preview** document while in progress and

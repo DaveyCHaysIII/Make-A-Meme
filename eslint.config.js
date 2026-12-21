@@ -21,4 +21,22 @@ export default tseslint.config(
       "no-restricted-globals": ["error", "document", "window", "HTMLCanvasElement", "WebGL2RenderingContext"],
     },
   },
+  {
+    // e2e tests take `test` from helpers/test.ts, which runs the image leak check after each (#73).
+    files: ["tests/e2e/**/*.spec.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test", "expect"],
+              message: "Import test and expect from ./helpers/test, which runs the image leak check (#73).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );
