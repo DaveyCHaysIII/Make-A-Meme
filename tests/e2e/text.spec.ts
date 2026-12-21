@@ -496,3 +496,25 @@ test("picking fonts quickly while one is still loading keeps the last pick", asy
   await api.pickFonts(["Impact", "Creepster"]);
   await expect.poll(async () => (await textLayer(page, "drip"))?.style.font).toBe("Creepster");
 });
+
+test("Ctrl+0 and Ctrl+1 change the view while text is edited, and leave the text alone (#84)", async ({ page }) => {
+  await page.keyboard.press("t");
+  await clickDoc(page, 200, 100);
+  const editor = page.getByTestId("text-editor");
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("Long caption");
+  await page.keyboard.press("Control+1");
+  await expect(page.getByTestId("zoom-value")).toHaveText("100%");
+  await page.keyboard.press("Control+0");
+  const fit = (await hooks(page).view()).zoom;
+  expect(fit).not.toBeCloseTo(1);
+  await page.getByTestId("zoom-fit").click();
+  expect((await hooks(page).view()).zoom).toBeCloseTo(fit);
+  // Still editing, and the keys typed nothing.
+  await editor.focus();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue("Long caption");
+  await page.keyboard.type("!");
+  await page.keyboard.press("Escape");
+  expect((await textLayer(page, "Long caption!"))?.text).toBe("Long caption!");
+});
