@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { BLEND_MODES, EMPTY_DOC, insertLayer, resizeCanvas, type Doc, type ImageLayer } from "../../src/model/document";
 import { maxChannelDiff, type RgbaImage } from "../../src/render/pixels";
 import { referenceComposite } from "../../src/render/reference";

@@ -3,7 +3,7 @@
  * view (zoom/pan) and rendering. The UI (src/ui) reads this and calls its methods;
  * input handlers (canvas-input.ts, shortcuts.ts) translate events into these calls.
  */
-import { History, type Command } from "../commands/history";
+import { History, referencedImages, type Command } from "../commands/history";
 import { newCanvasCommand } from "../commands/canvas-commands";
 import { blankPixels, canvasLayerName, clampCanvasSide, DEFAULT_NEW_CANVAS, type NewCanvasSpec } from "../model/new-canvas";
 import {
@@ -99,6 +99,7 @@ export class Editor {
   private _preview: Doc | null = null;
   private _panelsHidden = false;
   private _newCanvasOpen = false;
+  private _shortcutsOpen = false;
   private composited: Doc | null = null;
   private compositedGhost = "";
   /** compositor.generation right after our last composite, to notice composites by others. */
@@ -226,6 +227,11 @@ export class Editor {
     return this._newCanvasOpen;
   }
 
+  /** The shortcut sheet is open (? or F1, or the status bar's Shortcuts button). */
+  get shortcutsOpen(): boolean {
+    return this._shortcutsOpen;
+  }
+
   get message(): string {
     return this._message;
   }
@@ -237,6 +243,11 @@ export class Editor {
   get compositor(): Compositor {
     if (!this.gpu) throw new Error("Graphics are not available right now");
     return this.gpu.compositor;
+  }
+
+  /** The largest side the GPU can draw an image at (text images are capped at this, #79). */
+  get maxTextureSide(): number {
+    return this.gpu?.compositor.maxTextureSize ?? MAX_IMPORT_SIDE;
   }
 
   get maxImportSide(): number {
@@ -341,6 +352,12 @@ export class Editor {
     this.lastDocSize = "";
     this._message = `New ${width} × ${height} canvas`;
     this.requestRender();
+  }
+
+  showShortcuts(open: boolean): void {
+    if (open === this._shortcutsOpen) return;
+    this._shortcutsOpen = open;
+    this.emit();
   }
 
   // ---- history -----------------------------------------------------------------------
@@ -992,6 +1009,31 @@ export class Editor {
       ),
       screen: new ScreenRenderer(this.gl, this.canvas),
     };
+  }
+
+  /**
+   * Every image something holds (#73): the document and every undo or redo step, the
+   * Files panel, the preview on screen (a drag or a stroke), the text being typed and a
+   * stroke in progress. An image in the store that isn't here has leaked.
+   */
+  imageHolders(): Set<ImageId> {
+    const ids = this.history.reachableImages();
+    for (const f of this.files.list) ids.add(f.imageId);
+    for (const id of referencedImages(this.displayDoc)) ids.add(id);
+    for (const id of this.text.heldImages()) ids.add(id);
+    const stroke = this.painter.strokeImage;
+    if (stroke) ids.add(stroke);
+    return ids;
+  }
+
+  /**
+   * The leak check (#73): images nobody holds, and images a layer on screen uses that are
+   * gone. Both empty when all is well. Used by the tests only.
+   */
+  checkImages(): { unreferenced: ImageId[]; missing: ImageId[] } {
+    const unreferenced = this.images.unreferenced(this.imageHolders());
+    const missing = [...referencedImages(this.displayDoc)].filter((id) => !this.images.has(id));
+    return { unreferenced, missing };
   }
 
   /** Frees an image no layer or undo step uses (a text preview, for one). */

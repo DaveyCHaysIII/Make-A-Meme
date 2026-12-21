@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { gradient, hooks, openApp } from "./helpers/fixtures";
 
 const at = (x: number, y: number) => ({ x, y, scaleX: 1, scaleY: 1, rotation: 0 });

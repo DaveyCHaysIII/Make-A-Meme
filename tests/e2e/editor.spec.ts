@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { dropFiles, hooks, openApp, openWithDialog, pngFile, solid } from "./helpers/fixtures";
 
 /** Page coordinates of a document point, using the current view. */
@@ -117,6 +118,59 @@ test.describe("zoom and pan", () => {
     expect(after.y).toBeCloseTo(p.y, 0);
     await page.mouse.wheel(0, 600);
     await expect.poll(async () => (await hooks(page).view()).zoom).toBeLessThan(1);
+  });
+
+  /** Sends wheel events like a touchpad's: small, fractional, sometimes sideways. */
+  async function touchpad(page: Page, steps: { dx: number; dy: number; ctrl?: boolean }[], gapMs = 16): Promise<void> {
+    const p = await pagePoint(page, 200, 150);
+    await page.evaluate(
+      async ({ steps, x, y, gapMs }) => {
+        const area = document.querySelector("[data-testid=viewport]")!;
+        for (const s of steps) {
+          area.dispatchEvent(new WheelEvent("wheel", { deltaX: s.dx, deltaY: s.dy, deltaMode: 0, ctrlKey: !!s.ctrl, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+          await new Promise((r) => setTimeout(r, gapMs));
+        }
+      },
+      { steps, x: p.x, y: p.y, gapMs },
+    );
+  }
+
+  test("a touchpad's two-finger scroll pans, in both directions (#48)", async ({ page }) => {
+    const v0 = await hooks(page).view();
+    await touchpad(page, [
+      { dx: 2.5, dy: 4.5 },
+      { dx: 5, dy: 9 },
+      // A fast flick's big whole steps stay part of the pan.
+      { dx: 0, dy: 100 },
+    ]);
+    const v1 = await hooks(page).view();
+    expect(v1.zoom).toBeCloseTo(v0.zoom, 5);
+    expect(v1.offsetX - v0.offsetX).toBeCloseTo(-7.5, 5);
+    expect(v1.offsetY - v0.offsetY).toBeCloseTo(-113.5, 5);
+  });
+
+  test("a pinch (Ctrl+wheel from a touchpad) zooms toward the fingers (#48)", async ({ page }) => {
+    const p = await pagePoint(page, 200, 150);
+    const z0 = (await hooks(page).view()).zoom;
+    await touchpad(page, [
+      { dx: 0, dy: -5, ctrl: true },
+      { dx: 0, dy: -5.5, ctrl: true },
+    ]);
+    const z1 = (await hooks(page).view()).zoom;
+    expect(z1 / z0).toBeCloseTo(Math.pow(1.01, 10.5), 3);
+    const after = await pagePoint(page, 200, 150);
+    expect(after.x).toBeCloseTo(p.x, 0);
+    expect(after.y).toBeCloseTo(p.y, 0);
+  });
+
+  test("Ctrl+wheel with a mouse zooms too", async ({ page }) => {
+    const z0 = (await hooks(page).view()).zoom;
+    const p = await pagePoint(page, 200, 150);
+    await page.mouse.move(p.x, p.y);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Control");
+    await expect.poll(async () => (await hooks(page).view()).zoom).toBeGreaterThan(z0 * 1.1);
   });
 
   test("zoom is limited to 5%–3200%", async ({ page }) => {

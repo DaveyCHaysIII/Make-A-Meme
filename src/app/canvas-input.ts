@@ -4,7 +4,7 @@
  */
 import { onNativeFileDrop } from "../platform/drop";
 import { isImageName } from "./import";
-import { panBy, screenToDoc, wheelFactor } from "../render/view";
+import { panBy, pinchFactor, screenToDoc, WHEEL_GESTURE_MS, wheelFactor, wheelSource, type WheelSource } from "../render/view";
 import { MoveTool, type HandleId } from "../tools/move-tool";
 import type { Editor, ToolId } from "./editor";
 import { findLayer, isTextLayer } from "../model/document";
@@ -86,11 +86,24 @@ export function attachCanvasInput(
     area.classList.toggle("panning", !!pan);
   };
 
+  // A touchpad's two-finger scroll pans; a pinch (Ctrl+wheel from the browser) and a
+  // mouse wheel zoom toward the cursor (#48). One gesture keeps the source it started as,
+  // so a fast flick's big steps don't turn a pan into a zoom.
+  let gesture: { source: WheelSource; time: number } | null = null;
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     if (editor.doc.width === 0) return;
+    const now = e.timeStamp;
+    const source = gesture && now - gesture.time < WHEEL_GESTURE_MS ? gesture.source : wheelSource(e);
+    gesture = { source, time: now };
     const [x, y] = local(e);
-    editor.zoomBy(wheelFactor(e.deltaY, e.deltaMode), x, y);
+    if (e.ctrlKey || e.metaKey) {
+      editor.zoomBy(source === "touchpad" ? pinchFactor(e.deltaY) : wheelFactor(e.deltaY, e.deltaMode), x, y);
+    } else if (source === "touchpad") {
+      editor.setView(panBy(editor.view, -e.deltaX, -e.deltaY));
+    } else {
+      editor.zoomBy(wheelFactor(e.deltaY, e.deltaMode), x, y);
+    }
   };
 
   const onPointerDown = (e: PointerEvent) => {

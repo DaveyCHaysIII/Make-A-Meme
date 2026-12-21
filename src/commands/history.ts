@@ -36,8 +36,19 @@ export function referencedImages(doc: Doc): Set<ImageId> {
   return ids;
 }
 
+/**
+ * The images an undo or redo step keeps alive, worked out when it runs (#73): those it took
+ * out of the document (undo needs them) and those it brought in (redo needs them), plus any
+ * the command names itself. Nothing frees them while the step can still be undone or redone.
+ */
+interface Holds {
+  readonly images: ReadonlySet<ImageId>;
+}
+
 export class History {
   private current: Doc;
+  /** What each step on either stack keeps alive. */
+  private readonly holds = new WeakMap<Command, Holds>();
   private readonly undoStack: Command[] = [];
   /** Parallel to undoStack: the coalesce key each entry was executed with. */
   private readonly undoKeys: (string | undefined)[] = [];
@@ -88,11 +99,18 @@ export class History {
    * another with the same key joins that step instead (e.g. a run of arrow-key nudges).
    */
   execute(cmd: Command, coalesceKey?: string): void {
+    const before = referencedImages(this.current);
     this.current = cmd.apply(this.current);
+    const after = referencedImages(this.current);
+    const held = new Set([...(cmd.introduces ?? []), ...(cmd.releasesOnDrop ?? [])]);
+    // Taken out (undo needs them) or brought in (redo needs them).
+    for (const id of before) if (!after.has(id)) held.add(id);
+    for (const id of after) if (!before.has(id)) held.add(id);
+    this.holds.set(cmd, { images: held });
     const top = this.undoStack.length - 1;
     if (coalesceKey !== undefined && top >= 0 && this.undoKeys[top] === coalesceKey) {
       const prev = this.undoStack[top]!;
-      this.undoStack[top] = {
+      const merged: Command = {
         label: prev.label,
         introduces: [...(prev.introduces ?? []), ...(cmd.introduces ?? [])],
         releasesOnDrop: [...(prev.releasesOnDrop ?? []), ...(cmd.releasesOnDrop ?? [])],
@@ -100,6 +118,9 @@ export class History {
         apply: (d) => cmd.apply(prev.apply(d)),
         revert: (d) => prev.revert(cmd.revert(d)),
       };
+      // The merged step replays both, so it keeps what both kept, in-between images too.
+      this.holds.set(merged, { images: new Set([...this.heldBy(prev), ...held]) });
+      this.undoStack[top] = merged;
     } else {
       this.undoStack.push(cmd);
       this.undoKeys.push(coalesceKey);
@@ -140,18 +161,16 @@ export class History {
     while (this.undoStack.length > this.limit || (this.undoStack.length > 1 && this.cost > this.byteBudget)) {
       const dropped = this.undoStack.shift()!;
       this.undoKeys.shift();
-      const ids = dropped.releasesOnDrop ?? [];
-      if (!ids.length) continue;
-      const keep = referencedImages(this.current);
-      const reachable = this.allIntroduced();
-      this.release(ids.filter((id) => !keep.has(id) && !reachable.has(id)));
+      const ids = this.heldBy(dropped);
+      if (!ids.size) continue;
+      const reachable = this.reachableImages();
+      this.release([...ids].filter((id) => !reachable.has(id)));
     }
   }
 
   /** Replaces the document and clears history (e.g. New / Open). */
   reset(doc: Doc): void {
-    const before = this.allIntroduced();
-    for (const id of referencedImages(this.current)) before.add(id);
+    const before = this.reachableImages();
     this.current = doc;
     this.undoStack.length = 0;
     this.undoKeys.length = 0;
@@ -166,19 +185,26 @@ export class History {
    * the current state and can't be referenced by it or by anything still undoable.
    */
   private discardRedo(): void {
-    const ids = this.redoStack.flatMap((c) => c.introduces ?? []);
+    const ids = this.redoStack.flatMap((c) => [...this.heldBy(c)]);
     this.redoStack.length = 0;
-    const keep = referencedImages(this.current);
+    const keep = this.reachableImages();
     this.release(ids.filter((id) => !keep.has(id)));
   }
 
   /** Whether the current document, or any state reachable by undo/redo, uses this image. */
   references(id: ImageId): boolean {
-    return referencedImages(this.current).has(id) || this.allIntroduced().has(id);
+    return this.reachableImages().has(id);
   }
 
-  private allIntroduced(): Set<ImageId> {
-    return new Set([...this.undoStack, ...this.redoStack].flatMap((c) => c.introduces ?? []));
+  /** Every image the current document or a step on either stack needs: the history's part of the holder list (#73). */
+  reachableImages(): Set<ImageId> {
+    const ids = referencedImages(this.current);
+    for (const c of [...this.undoStack, ...this.redoStack]) for (const id of this.heldBy(c)) ids.add(id);
+    return ids;
+  }
+
+  private heldBy(cmd: Command): ReadonlySet<ImageId> {
+    return this.holds.get(cmd)?.images ?? new Set([...(cmd.introduces ?? []), ...(cmd.releasesOnDrop ?? [])]);
   }
 
   private release(ids: ImageId[]): void {
