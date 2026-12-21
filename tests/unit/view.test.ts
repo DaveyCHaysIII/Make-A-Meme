@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docToScreen, fitView, MAX_ZOOM, MIN_ZOOM, screenToDoc, wheelFactor, zoomAt } from "../../src/render/view";
+import { docToScreen, fitView, MAX_ZOOM, MIN_ZOOM, pinchFactor, screenToDoc, wheelFactor, wheelSource, zoomAt } from "../../src/render/view";
 
 describe("view math", () => {
   it("fit never enlarges unless asked", () => {
@@ -42,5 +42,26 @@ describe("view math", () => {
     expect(wheelFactor(-100)).toBeLessThan(1.13);
     expect(wheelFactor(100)).toBeLessThan(1);
     expect(wheelFactor(-3, 1)).toBeCloseTo(wheelFactor(-99));
+  });
+});
+
+describe("touchpad or mouse wheel (#48)", () => {
+  const ev = (deltaX: number, deltaY: number, deltaMode = 0) => ({ deltaX, deltaY, deltaMode });
+  it("takes whole notches straight up or down for a mouse wheel", () => {
+    expect(wheelSource(ev(0, 100))).toBe("mouse");
+    expect(wheelSource(ev(0, -200))).toBe("mouse");
+    expect(wheelSource(ev(0, -40))).toBe("mouse");
+    expect(wheelSource(ev(0, 3, 1))).toBe("mouse"); // lines
+  });
+  it("takes small, fractional or sideways steps for a touchpad", () => {
+    expect(wheelSource(ev(0, 4))).toBe("touchpad");
+    expect(wheelSource(ev(0, 52.5))).toBe("touchpad");
+    expect(wheelSource(ev(-12, 30))).toBe("touchpad");
+    expect(wheelSource(ev(100, 0))).toBe("touchpad"); // Shift+wheel pans sideways
+  });
+  it("zooms about 10% for a pinch step of 10", () => {
+    expect(pinchFactor(-10)).toBeCloseTo(1.105, 2);
+    expect(pinchFactor(10)).toBeCloseTo(1 / 1.105, 2);
+    expect(pinchFactor(0)).toBe(1);
   });
 });
