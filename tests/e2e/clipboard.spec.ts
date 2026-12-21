@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { gradient, hooks, openApp, solid, type RawImage } from "./helpers/fixtures";
 
 const W = 120;

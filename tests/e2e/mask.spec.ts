@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import type { Cutout } from "../../src/model/cutout";
 import { referenceMask, type GrayImage } from "../../src/render/mask-reference";
 import { hooks, openApp } from "./helpers/fixtures";
