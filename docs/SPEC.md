@@ -81,7 +81,7 @@ Project files (`.meme`) can be added later as a zip holding `doc.json` and the l
 ```
 - **Top bar: every tool is here**, each with an icon and a one-letter shortcut (V Move, S Scissors, B Brush, E Eraser, T Text, C Crop, I Eyedropper). The selected tool's options (size, hardness, color, feather and so on) appear at the right end of the same bar, so there's no separate options panel.
 - **Left: Files panel**, the images you've brought in this session: imported files, drag-and-dropped files and clipboard pastes, shown as thumbnails. Double-click or drag one onto the canvas to make it a layer; the same file can be used more than once. Importing a file only adds it to this panel, apart from the first one, which becomes a layer automatically and sets the canvas size. When the last layer is removed (deleted, or removed with its file), the canvas goes back to empty, so the next image placed sets the canvas size again (#70).
-- **Center: the working surface**, which takes most of the window. **The mouse wheel zooms toward the cursor**, with smooth steps from 5% to 3200%. Space-drag or middle-drag pans. Ctrl+0 fits the image to the window and Ctrl+1 shows 100%. The area outside the canvas is shown as a neutral grey.
+- **Center: the working surface**, which takes most of the window. **The mouse wheel zooms toward the cursor**, with smooth steps from 5% to 3200%. Space-drag or middle-drag pans. Ctrl+0 fits the image to the window and Ctrl+1 shows 100%, also while text is being typed (#84). The area outside the canvas is shown as a neutral grey.
 - **Right: Layers panel** with properties for the selected layer underneath: opacity, blend mode, color adjustments and filters.
 - Both side panels can be resized, and Tab hides them to show only the canvas.
 
