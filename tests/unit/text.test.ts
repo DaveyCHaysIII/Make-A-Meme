@@ -4,6 +4,7 @@ import {
   clampFontSize,
   clampOutlineWidth,
   DEFAULT_TEXT_STYLE,
+  keepInsideX,
   layoutText,
   LINE_HEIGHT,
   normalizeHex,
@@ -58,6 +59,18 @@ describe("layoutText", () => {
     expect(l.width).toBe(98);
     expect(l.lines.map((x) => x.text)).toEqual(["one two", "three", "four"]);
   });
+  it("wraps at a maximum width but stays as narrow as its widest line (#74)", () => {
+    const long = layoutText("one two three four", style(), measure, undefined, undefined, 98);
+    expect(long.lines.map((x) => x.text)).toEqual(["one two", "three", "four"]);
+    expect(long.width).toBe(70 + 2 * long.pad);
+    const short = layoutText("hi", style(), measure, undefined, undefined, 98);
+    expect(short.width).toBe(20 + 2 * short.pad);
+  });
+  it("lets a box win over a maximum width", () => {
+    const l = layoutText("one two three four", style(), measure, 200, undefined, 98);
+    expect(l.width).toBe(200);
+    expect(l.lines).toHaveLength(1);
+  });
   it("aligns lines left, centre and right inside the text area", () => {
     const text = "abcd\nab";
     const left = layoutText(text, style({ align: "left" }), measure);
@@ -71,6 +84,26 @@ describe("layoutText", () => {
     const l = layoutText("", style(), measure);
     expect(l.width).toBeGreaterThan(0);
     expect(l.height).toBeGreaterThan(0);
+  });
+});
+
+describe("keepInsideX", () => {
+  const t = (x: number, patch: Partial<Transform> = {}): Transform => ({ x, y: 50, scaleX: 1, scaleY: 1, rotation: 0, ...patch });
+  it("leaves text that is inside the margins alone", () => {
+    const at = t(200);
+    expect(keepInsideX(at, 100, 400, 10)).toBe(at);
+  });
+  it("moves text that runs past either edge back inside the margin", () => {
+    expect(keepInsideX(t(380), 100, 400, 10).x).toBe(340);
+    expect(keepInsideX(t(20), 100, 400, 10).x).toBe(60);
+  });
+  it("centres text wider than the space between the margins", () => {
+    expect(keepInsideX(t(50), 390, 400, 10).x).toBe(200);
+  });
+  it("counts the layer's scale and leaves rotated text alone", () => {
+    expect(keepInsideX(t(380, { scaleX: 2 }), 50, 400, 10).x).toBe(340);
+    const turned = t(380, { rotation: 0.3 });
+    expect(keepInsideX(turned, 100, 400, 10)).toBe(turned);
   });
 });
 

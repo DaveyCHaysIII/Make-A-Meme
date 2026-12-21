@@ -60,12 +60,12 @@ function fontMetrics(ctx: Context, font: string): FontMetrics {
 }
 
 /** Lays out text without drawing it: the size a text layer would have. */
-export function measureLayout(text: string, style: TextStyle, family: string, boxWidth?: number): TextLayout {
+export function measureLayout(text: string, style: TextStyle, family: string, boxWidth?: number, maxWidth?: number): TextLayout {
   measurer ??= context(1, 1);
   const ctx = measurer;
   const font = cssFont(family, style.size);
   ctx.font = font;
-  return layoutText(text, style, (s) => ctx.measureText(s).width, boxWidth, fontMetrics(ctx, font));
+  return layoutText(text, style, (s) => ctx.measureText(s).width, boxWidth, fontMetrics(ctx, font), maxWidth);
 }
 
 /**
@@ -73,8 +73,8 @@ export function measureLayout(text: string, style: TextStyle, family: string, bo
  * `style.font` unless that is missing (see src/app/fonts.ts). The outline is a stroke
  * of `style.outlineWidth` centred on the glyph edges, drawn under the fill.
  */
-export function renderText(text: string, style: TextStyle, family: string, boxWidth?: number): RenderedText {
-  const layout = measureLayout(text, style, family, boxWidth);
+export function renderText(text: string, style: TextStyle, family: string, boxWidth?: number, maxWidth?: number): RenderedText {
+  const layout = measureLayout(text, style, family, boxWidth, maxWidth);
   const ctx = context(layout.width, layout.height);
   ctx.font = cssFont(family, style.size);
   ctx.textBaseline = "alphabetic";

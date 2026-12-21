@@ -160,7 +160,7 @@ function TextBox({ editor }: { editor: Editor }) {
           font: cssFont(editor.text.drawnFont(style), style.size),
           lineHeight: `${layout.lineHeight}px`,
           textAlign: style.align,
-          whiteSpace: layer.boxWidth === undefined ? "pre" : "pre-wrap",
+          whiteSpace: layer.boxWidth === undefined && layer.maxWidth === undefined ? "pre" : "pre-wrap",
           transform: `matrix(${z * m[0]}, ${z * m[3]}, ${z * m[1]}, ${z * m[4]}, ${z * m[2] + view.offsetX}, ${z * m[5] + view.offsetY})`,
         }}
         onInput={(e) => editor.text.input(e.currentTarget.value)}

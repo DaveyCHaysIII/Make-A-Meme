@@ -128,13 +128,15 @@ export class MoveTool {
     const f = Math.abs(t.scaleX / layer.transform.scaleX);
     const style = { size: layer.style.size * f, outlineWidth: layer.style.outlineWidth * f };
     const boxWidth = layer.boxWidth !== undefined ? Math.max(1, Math.round(layer.boxWidth * f)) : undefined;
+    // Text that wraps at a width keeps wrapping at the same place when scaled.
+    const maxWidth = layer.maxWidth !== undefined ? Math.max(1, Math.round(layer.maxWidth * f)) : undefined;
     const [dx, dy] = handleDir(handle);
     const fx = (1 - dx) / 2;
     const fy = (1 - dy) / 2;
     // The opposite corner, where it sits in the document.
     const at = apply(layerToDoc(layer.transform, layer.width, layer.height), fx * layer.width, fy * layer.height);
     const unit = { ...t, scaleX: Math.sign(t.scaleX) * Math.abs(layer.transform.scaleX), scaleY: Math.sign(t.scaleY) * Math.abs(layer.transform.scaleY) };
-    this.editor.text.change(layer.id, { style, boxWidth }, (w, h) => placePoint(unit, w, h, fx, fy, at), true, "Resize text");
+    this.editor.text.change(layer.id, { style, boxWidth, ...(maxWidth !== undefined ? { maxWidth } : {}) }, (w, h) => placePoint(unit, w, h, fx, fy, at), true, "Resize text");
   }
 }
 

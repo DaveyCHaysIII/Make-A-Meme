@@ -27,8 +27,10 @@ import {
   clampFontSize,
   clampOutlineWidth,
   DEFAULT_TEXT_STYLE,
+  keepInsideX,
   normalizeHex,
   textLayerName,
+  textMargin,
   TEXT_ALIGNS,
   type TextLayout,
   type TextStyle,
@@ -42,11 +44,15 @@ import { newId } from "./images";
 /** "Loading font…" shows only if loading takes longer than this. */
 export const FONT_LOADING_DELAY_MS = 150;
 
-/** What a text change sets: the text, the style, and the box (null removes the box). */
+/**
+ * What a text change sets: the text, the style, the box (null removes the box) and the
+ * width plain text wraps at.
+ */
 export interface TextChange {
   text?: string;
   style?: Partial<TextStyle>;
   boxWidth?: number | null;
+  maxWidth?: number;
 }
 
 /** Where a re-rendered layer goes, given its new size. Defaults to keeping its anchor edge put. */
@@ -107,11 +113,17 @@ export class TextEditing {
 
   // ---- sessions ----------------------------------------------------------------------
 
-  /** Starts a new text layer at a document point (its top edge's middle, for centred text). */
+  /**
+   * Starts a new text layer at a document point (its top edge's middle, for centred text).
+   * Its lines wrap at the canvas width (less a margin), and the layer stays as narrow as
+   * its text (#74).
+   */
   startAt(x: number, y: number): boolean {
     if (!this.canStart()) return false;
     const style = this._style;
-    const rendered = this.render("", style, undefined);
+    const { width, height } = this.editor.doc;
+    const maxWidth = Math.max(1, width - 2 * textMargin(width, height));
+    const rendered = this.render("", style, undefined, maxWidth);
     const fx = style.align === "left" ? 0 : style.align === "right" ? 1 : 0.5;
     const transform: Transform = {
       x: x + (0.5 - fx) * rendered.layout.width,
@@ -120,7 +132,7 @@ export class TextEditing {
       scaleY: 1,
       rotation: 0,
     };
-    this.startNew({ style, transform, anchor: "top" }, rendered);
+    this.startNew({ style, transform, anchor: "top", maxWidth }, rendered);
     return true;
   }
 
@@ -147,7 +159,7 @@ export class TextEditing {
   }
 
   private startNew(
-    base: { style: TextStyle; transform: Transform; anchor: "top" | "bottom"; boxWidth?: number },
+    base: { style: TextStyle; transform: Transform; anchor: "top" | "bottom"; boxWidth?: number; maxWidth?: number },
     rendered: { layout: TextLayout; imageId: ImageId },
   ): void {
     const layer: TextLayer = {
@@ -162,6 +174,7 @@ export class TextEditing {
       style: base.style,
       anchor: base.anchor,
       ...(base.boxWidth !== undefined ? { boxWidth: base.boxWidth } : {}),
+      ...(base.maxWidth !== undefined ? { maxWidth: base.maxWidth } : {}),
       imageId: rendered.imageId,
       width: rendered.layout.width,
       height: rendered.layout.height,
@@ -184,13 +197,14 @@ export class TextEditing {
     text: string;
     style?: Partial<TextStyle>;
     boxWidth?: number;
+    maxWidth?: number;
     anchor?: "top" | "bottom";
     transform?: Transform;
     name?: string;
   }): Promise<LayerId> {
     const style = sanitize({ ...DEFAULT_TEXT_STYLE, ...spec.style });
     await this.fonts.load(style.font, spec.text);
-    const { layout, imageId } = this.render(spec.text, style, spec.boxWidth);
+    const { layout, imageId } = this.render(spec.text, style, spec.boxWidth, spec.maxWidth);
     this.previews.delete(imageId);
     const { width, height } = this.editor.doc;
     const layer: TextLayer = {
@@ -205,6 +219,7 @@ export class TextEditing {
       style,
       anchor: spec.anchor ?? "top",
       ...(spec.boxWidth !== undefined ? { boxWidth: spec.boxWidth } : {}),
+      ...(spec.maxWidth !== undefined ? { maxWidth: spec.maxWidth } : {}),
       imageId,
       width: layout.width,
       height: layout.height,
@@ -386,7 +401,7 @@ export class TextEditing {
 
   /** The layout of a layer as it is drawn now, for the on-canvas text box. */
   layoutOf(layer: TextLayer): TextLayout {
-    return measureLayout(layer.text, layer.style, this.fonts.drawnAs(layer.style.font), layer.boxWidth);
+    return measureLayout(layer.text, layer.style, this.fonts.drawnAs(layer.style.font), layer.boxWidth, layer.maxWidth);
   }
 
   /** The family a layer's text is drawn in (its own, or the bundled font if that is missing). */
@@ -394,8 +409,8 @@ export class TextEditing {
     return this.fonts.drawnAs(style.font);
   }
 
-  private render(text: string, style: TextStyle, boxWidth: number | undefined): { layout: TextLayout; imageId: ImageId } {
-    const { layout, image } = renderText(text, style, this.fonts.drawnAs(style.font), boxWidth);
+  private render(text: string, style: TextStyle, boxWidth: number | undefined, maxWidth?: number): { layout: TextLayout; imageId: ImageId } {
+    const { layout, image } = renderText(text, style, this.fonts.drawnAs(style.font), boxWidth, maxWidth);
     const imageId = this.editor.images.add(image);
     this.previews.add(imageId);
     return { layout, imageId };
@@ -409,15 +424,18 @@ export class TextEditing {
     const text = change.text ?? layer.text;
     const style = change.style ? sanitize({ ...layer.style, ...change.style }) : layer.style;
     const boxWidth = change.boxWidth === null ? undefined : (change.boxWidth ?? layer.boxWidth);
-    const { layout, imageId } = this.render(text, style, boxWidth);
+    const maxWidth = change.maxWidth ?? layer.maxWidth;
+    const { layout, imageId } = this.render(text, style, boxWidth, maxWidth);
     const transform = place
       ? place(layout.width, layout.height)
       : anchoredTransform(layer.transform, layer, layout, style.align, layer.anchor);
-    const { boxWidth: _old, ...rest } = layer;
+    const { boxWidth: _old, maxWidth: _oldMax, ...rest } = layer;
     void _old;
+    void _oldMax;
     const next: TextLayer = {
       ...rest,
       ...(boxWidth !== undefined ? { boxWidth: Math.round(boxWidth) } : {}),
+      ...(maxWidth !== undefined ? { maxWidth: Math.round(maxWidth) } : {}),
       text,
       style,
       transform,
@@ -429,8 +447,21 @@ export class TextEditing {
   }
 
   private update(s: Session, change: TextChange): void {
-    const old = s.layer.imageId;
-    const { layer, layout } = this.rerenderedWithLayout(s.layer, change);
+    const before = s.layer;
+    const old = before.imageId;
+    const rendered = this.rerenderedWithLayout(before, change);
+    let layer = rendered.layer;
+    const layout = rendered.layout;
+    // Text that wraps at the canvas width and just got wider stays on the canvas: it is
+    // moved sideways rather than running off an edge, like a text box in a slide editor.
+    // Text the user has already put past an edge is left where they put it.
+    if (layer.maxWidth !== undefined && layer.boxWidth === undefined && layer.width > before.width) {
+      const { width, height } = this.editor.doc;
+      const margin = textMargin(width, height);
+      const wasInside = keepInsideX(before.transform, before.width, width, margin) === before.transform;
+      const transform = wasInside ? keepInsideX(layer.transform, layer.width, width, margin) : layer.transform;
+      if (transform !== layer.transform) layer = { ...layer, transform };
+    }
     s.layer = layer;
     s.layout = layout;
     this.releasePreview(old);
@@ -514,12 +545,13 @@ export function missingFontMessage(family: string): string {
 /** The fields of `after` that differ from `before`, for editTextCommand. */
 function patchFrom(before: TextLayer, after: TextLayer): TextPatch {
   const patch: Record<string, unknown> = {};
-  for (const key of ["text", "style", "boxWidth", "imageId", "width", "height", "transform", "name"] as const) {
+  for (const key of ["text", "style", "boxWidth", "maxWidth", "imageId", "width", "height", "transform", "name"] as const) {
     if (before[key] !== after[key]) patch[key] = after[key];
   }
   // Renamed automatically while its name still follows its text.
   if (after.text !== before.text && before.name === textLayerName(before.text)) patch.name = textLayerName(after.text);
   if ("boxWidth" in before && !("boxWidth" in after)) patch.boxWidth = undefined;
+  if ("maxWidth" in before && !("maxWidth" in after)) patch.maxWidth = undefined;
   return patch as TextPatch;
 }
 
@@ -532,7 +564,7 @@ function sameContent(a: TextLayer, b: TextLayer): boolean {
   const p = a.transform;
   const q = b.transform;
   const samePlace = p.x === q.x && p.y === q.y && p.scaleX === q.scaleX && p.scaleY === q.scaleY && p.rotation === q.rotation;
-  return a.text === b.text && a.boxWidth === b.boxWidth && sameStyle && samePlace;
+  return a.text === b.text && a.boxWidth === b.boxWidth && a.maxWidth === b.maxWidth && sameStyle && samePlace;
 }
 
 function sanitize(style: TextStyle): TextStyle {
