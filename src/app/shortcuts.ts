@@ -7,7 +7,7 @@ export interface Shortcut {
   action: string;
 }
 
-/** Shown in tooltips and, later, the shortcut sheet. */
+/** Listed on the shortcut sheet (src/ui/ShortcutSheet.tsx), with the tool keys from TOOLS. */
 export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Ctrl+O", action: "Open images" },
   { keys: "Ctrl+V", action: "Paste an image as a layer" },
@@ -28,6 +28,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Alt+click (Brush)", action: "Pick a colour from the canvas" },
   { keys: "Alt+drag (Eraser)", action: "Restore erased pixels" },
   { keys: "Tab", action: "Show / hide panels" },
+  { keys: "? / F1", action: "Show this list of shortcuts" },
 ];
 
 export function attachShortcuts(editor: Editor, isDragging: () => boolean): () => void {
@@ -42,6 +43,14 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
   const altReset = () => editor.setAltHeld(false);
   const onKeyDown = (e: KeyboardEvent) => {
     trackAlt(e);
+    // The shortcut sheet is on top of everything: keys only close it.
+    if (editor.shortcutsOpen) {
+      if (e.key === "Escape" || e.key === "?" || e.key === "F1") {
+        e.preventDefault();
+        editor.showShortcuts(false);
+      }
+      return;
+    }
     if (isTyping(e.target)) return;
     const ctrl = e.ctrlKey || e.metaKey;
     // With a non-Latin layout (Russian, Greek…) e.key is that layout's letter; Ctrl
@@ -105,7 +114,10 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       return;
     }
 
-    if ((e.key === "[" || e.key === "]") && (editor.tool === "brush" || editor.tool === "eraser")) {
+    if (e.key === "F1" || (e.key === "?" && !isDragging())) {
+      handled();
+      editor.showShortcuts(true);
+    } else if ((e.key === "[" || e.key === "]") && (editor.tool === "brush" || editor.tool === "eraser")) {
       handled();
       editor.stepBrushSize(e.key === "]" ? 1 : -1);
     } else if (e.key === "Tab") {
