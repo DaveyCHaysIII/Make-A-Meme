@@ -1,4 +1,4 @@
-# QA: Ctrl+0 and Ctrl+1 work while editing text  (PR #<number>)
+# QA: Ctrl+0 and Ctrl+1 work while editing text  (PR #95)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
