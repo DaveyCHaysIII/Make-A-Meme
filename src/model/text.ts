@@ -40,6 +40,18 @@ export const MAX_FONT_SIZE = 1000;
 export const MAX_OUTLINE_WIDTH = 60;
 
 /**
+ * The most pixels one text image may have (#79). With the side limit below, it keeps a
+ * huge font or a tall wall of text from running the drawing out of memory: 32 M pixels is
+ * 128 MB of RGBA, more than a 4K-wide caption needs.
+ */
+export const MAX_TEXT_PIXELS = 32 * 1024 * 1024;
+
+/** True if a text image of this size can be drawn: no side over `maxSide`, and not too many pixels. */
+export function textImageFits(width: number, height: number, maxSide: number): boolean {
+  return width <= maxSide && height <= maxSide && width * height <= MAX_TEXT_PIXELS;
+}
+
+/**
  * The most characters a text layer holds (#76): plenty for a wall of text, but a long log
  * or file pasted by mistake is refused rather than drawn.
  */

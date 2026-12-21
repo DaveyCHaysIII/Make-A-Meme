@@ -15,8 +15,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Ctrl+S", action: "Save as PNG or JPEG" },
   { keys: "Ctrl+Z", action: "Undo" },
   { keys: "Ctrl+Y / Ctrl+Shift+Z", action: "Redo" },
-  { keys: "Ctrl+0", action: "Fit to window" },
-  { keys: "Ctrl+1", action: "Actual size (100%)" },
+  { keys: "Ctrl+0", action: "Fit to window (also while typing)" },
+  { keys: "Ctrl+1", action: "Actual size (100%, also while typing)" },
   { keys: "Ctrl+= / Ctrl+-", action: "Zoom in / out" },
   { keys: "Mouse wheel / Ctrl+wheel", action: "Zoom toward the cursor" },
   { keys: "Touchpad: two-finger scroll", action: "Pan" },
@@ -44,8 +44,18 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
   const altReset = () => editor.setAltHeld(false);
   const onKeyDown = (e: KeyboardEvent) => {
     trackAlt(e);
-    if (isTyping(e.target)) return;
     const ctrl = e.ctrlKey || e.metaKey;
+    if (isTyping(e.target)) {
+      // Fit and 100% change only the view, never the text, so they work while typing
+      // too: a long text can push the canvas out of sight (#84).
+      const digit = e.key === "0" || e.key === "1" ? e.key : e.code === "Digit0" ? "0" : e.code === "Digit1" ? "1" : "";
+      if (ctrl && !e.altKey && !e.shiftKey && digit) {
+        e.preventDefault();
+        if (digit === "0") editor.fitToWindow();
+        else editor.actualSize();
+      }
+      return;
+    }
     // With a non-Latin layout (Russian, Greek…) e.key is that layout's letter; Ctrl
     // shortcuts go by the key's place, as other Windows apps do.
     const latin = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : "";

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 import { EMPTY_DOC, insertLayer, resizeCanvas, type ImageLayer } from "../../src/model/document";
 import { referenceStroke, type StrokeStyle } from "../../src/render/brush-reference";
 import { PaintImage } from "../../src/render/paint-image";
