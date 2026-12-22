@@ -1,4 +1,4 @@
-# QA: Speed on a 4K canvas  (PR #<number>)
+# QA: Speed on a 4K canvas  (PR #106)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
