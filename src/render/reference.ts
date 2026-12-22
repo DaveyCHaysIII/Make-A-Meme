@@ -49,7 +49,8 @@ export function referenceComposite(
   /** A layer's JPEG-ified pixels (opaque, colour premultiplied over black), if it has some. */
   jpegFor: (layer: Layer) => RgbaImage | undefined = () => undefined,
 ): RgbaImage {
-  const { width, height } = doc;
+  const region = options.region ?? { x: 0, y: 0, width: doc.width, height: doc.height };
+  const { width, height } = region;
   const acc = new Float64Array(width * height * 4);
 
   for (const layer of doc.layers) {
@@ -87,7 +88,7 @@ export function referenceComposite(
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        const [lx, ly] = apply(toLocal, x + 0.5, y + 0.5);
+        const [lx, ly] = apply(toLocal, region.x + x + 0.5, region.y + y + 0.5);
         const edge = Math.min(Math.min(lx, layer.width - lx) * sx, Math.min(ly, layer.height - ly) * sy);
         const cov = Math.min(1, Math.max(0, edge + 0.5));
         if (cov <= 0) continue;

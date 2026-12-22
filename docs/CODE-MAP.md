@@ -101,7 +101,13 @@ text into lines that wrap at spaces to a box. Measuring text needs the browser, 
 given a `measure` function; the tests pass a fake one. A text layer also stores the image its
 text was last drawn into, so to the rest of the app it is just another picture.
 
-**Tests to read alongside:** `tests/unit/transform.test.ts`, `tests/unit/cutout.test.ts` and `tests/unit/text.test.ts`
+**[`crop.ts`](../src/model/crop.ts)** is the crop frame (#102): a rectangle on the document
+(`Doc.crop`) that only decides what Copy and Save take (`outputRect`). It can reach past the
+canvas, and it never changes a layer (ADR 9). `dragCropHandle` is the handle math, and
+`viewRegion` works out how much of the document the screen draws, so layers hanging off the
+canvas show too.
+
+**Tests to read alongside:** `tests/unit/transform.test.ts`, `tests/unit/cutout.test.ts`, `tests/unit/text.test.ts` and `tests/unit/crop.test.ts`
 show each function with small examples.
 
 ### 2. `src/commands/`: undo and redo
@@ -136,6 +142,7 @@ panel together with the layers placed from it, as one step.
 **[`canvas-commands.ts`](../src/commands/canvas-commands.ts)** is New canvas (Ctrl+N): it
 swaps the whole document for one blank image layer and keeps the old one for undo. The size
 presets and the blank pixels are in [`src/model/new-canvas.ts`](../src/model/new-canvas.ts).
+`setCropCommand`, in the same file, moves, resizes or turns the crop frame on and off.
 
 **Tests:** `tests/unit/commands.test.ts` and `new-canvas.test.ts`.
 
@@ -161,6 +168,10 @@ drawing) through `pointerDown` (add a point, or start freehand), `pointerMove`, 
 Backspace, Escape) and `close()`. `close()` builds the new cut-out (replace, add with Shift,
 or subtract with Alt) and commits it with `editor.updateLayer`. The second half handles
 editing an existing cut-out: dragging a point, or adding one on an edge.
+
+**[`crop-tool.ts`](../src/tools/crop-tool.ts)** is the Move tool's pattern for the crop
+frame: drag a handle to resize it or inside it to move it, a preview while dragging, one
+`editor.setCrop(...)` on release.
 
 **[`brush-tool.ts`](../src/tools/brush-tool.ts)** serves the Brush, Eraser and Eyedropper.
 It feeds pointer positions to **[`stroke-path.ts`](../src/tools/stroke-path.ts)**, which
@@ -257,7 +268,10 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
   math in plain TypeScript. **These are the best way in.** They do exactly what the shaders
   do, in loops you can read, and the tests compare GPU output to them.
 - [`viewport.ts`](../src/render/viewport.ts) draws the result on screen over the
-  checkerboard. [`view.ts`](../src/render/view.ts) handles zoom and pan math.
+  checkerboard. What export takes (the canvas, or the crop frame) is drawn as it is; the rest
+  (layers off the canvas, what the frame crops out) is darkened over the surround.
+  `composite()` can draw any rectangle of the document (`region`), past the canvas too: the
+  screen asks for one that takes in layers hanging off, and export asks for the crop frame. [`view.ts`](../src/render/view.ts) handles zoom and pan math.
   [`gl.ts`](../src/render/gl.ts) holds WebGL helpers.
 
 **Tests:** `tests/unit/blend.test.ts`, then `tests/e2e/compositor.spec.ts` and

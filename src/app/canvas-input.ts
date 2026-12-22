@@ -6,6 +6,8 @@ import { onNativeFileDrop } from "../platform/drop";
 import { isImageName } from "./import";
 import { panBy, pinchFactor, screenToDoc, WHEEL_GESTURE_MS, wheelFactor, wheelSource, type WheelSource } from "../render/view";
 import { MoveTool, type HandleId } from "../tools/move-tool";
+import { CropTool } from "../tools/crop-tool";
+import type { CropHandle } from "../model/crop";
 import type { Editor, ToolId } from "./editor";
 import { findLayer, isTextLayer } from "../model/document";
 
@@ -14,6 +16,7 @@ const BRUSH_TOOLS: ReadonlySet<ToolId> = new Set(["brush", "eraser", "eyedropper
 
 export interface CanvasInput {
   readonly moveTool: MoveTool;
+  readonly cropTool: CropTool;
   dispose(): void;
 }
 
@@ -68,6 +71,7 @@ export function attachCanvasInput(
   onDragFiles: (active: boolean) => void,
 ): CanvasInput {
   const moveTool = new MoveTool(editor);
+  const cropTool = new CropTool(editor);
   let spaceHeld = false;
   let pan: { pointerId: number; x: number; y: number } | null = null;
   let toolPointer: number | null = null;
@@ -144,6 +148,16 @@ export function attachCanvasInput(
       if (e.altKey) e.preventDefault();
       return;
     }
+    if (editor.tool === "crop") {
+      if (editor.doc.width === 0) return;
+      const cropHandle = (e.target as Element).closest<HTMLElement | SVGElement>("[data-crop-handle]")?.dataset.cropHandle as
+        | CropHandle
+        | undefined;
+      toolPointer = e.pointerId;
+      area.setPointerCapture(e.pointerId);
+      cropTool.pointerDown(docPoint(e), cropHandle ?? null);
+      return;
+    }
     if (editor.tool !== "move") return;
     const handle = (e.target as Element).closest<HTMLElement | SVGElement>("[data-handle]")?.dataset.handle as
       | HandleId
@@ -167,7 +181,8 @@ export function attachCanvasInput(
       // Hover too, for the rubber-band line to the cursor.
       if (toolPointer === null || e.pointerId === toolPointer) editor.scissors.pointerMove(local(e));
     } else if (e.pointerId === toolPointer) {
-      moveTool.pointerMove(docPoint(e), e.shiftKey);
+      if (editor.tool === "crop") cropTool.pointerMove(docPoint(e), e.shiftKey);
+      else moveTool.pointerMove(docPoint(e), e.shiftKey);
     }
   };
   // Double-clicking a text layer with the Move tool edits its text.
@@ -193,6 +208,7 @@ export function attachCanvasInput(
       toolPointer = null;
       if (editor.tool === "scissors") editor.scissors.pointerUp();
       else if (BRUSH_TOOLS.has(editor.tool)) editor.brush.pointerUp();
+      else if (editor.tool === "crop") cropTool.pointerUp();
       else moveTool.pointerUp();
     }
   };
@@ -208,6 +224,7 @@ export function attachCanvasInput(
       if (editor.tool === "scissors") editor.scissors.lostPointer();
       // A stroke keeps what was painted.
       else if (BRUSH_TOOLS.has(editor.tool)) editor.brush.pointerUp();
+      else if (editor.tool === "crop") cropTool.cancel();
       else moveTool.cancel();
     }
   };
@@ -231,6 +248,9 @@ export function attachCanvasInput(
         spaceHeld = true;
         setCursor();
       }
+    } else if (e.key === "Escape" && cropTool.dragging) {
+      toolPointer = null;
+      cropTool.cancel();
     } else if (e.key === "Escape" && moveTool.dragging) {
       toolPointer = null;
       moveTool.cancel();
@@ -339,6 +359,7 @@ export function attachCanvasInput(
 
   return {
     moveTool,
+    cropTool,
     dispose() {
       area.removeEventListener("wheel", onWheel);
       area.removeEventListener("pointerdown", onPointerDown);

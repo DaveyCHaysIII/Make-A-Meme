@@ -133,7 +133,12 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   checkerboard, inside the neutral surround.
 - Export renders the same document at full resolution into an offscreen framebuffer and reads
   the pixels back (`Compositor.readPixels`), without view aids, after waiting for any
-  JPEG-ify still being made. Copy and Save share this (`Editor.exportPixels`).
+  JPEG-ify still being made. Copy and Save share this (`Editor.exportPixels`). It renders the
+  canvas, or the crop frame when it's on (`outputRect`, #102), which may reach past the
+  canvas: the composite takes a `region`, and layers carry on outside the canvas.
+- The screen composites a region too (`viewRegion`): the canvas, the crop frame and the layers
+  that hang off the canvas, kept within half the canvas's longer side around it. When every
+  layer is on the canvas that is just the canvas, so the cost is the same as before.
 - Encoding (`src/app/export-encode.ts`, in a worker by `export.ts`, on the main thread where
   a worker can't draw): an opaque meme is a PNG from the canvas's own encoder, which is fast
   and exact when nothing is transparent; one with transparency goes through our PNG encoder

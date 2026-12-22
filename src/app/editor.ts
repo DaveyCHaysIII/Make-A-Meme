@@ -4,7 +4,8 @@
  * input handlers (canvas-input.ts, shortcuts.ts) translate events into these calls.
  */
 import { History, referencedImages, type Command } from "../commands/history";
-import { newCanvasCommand } from "../commands/canvas-commands";
+import { newCanvasCommand, setCropCommand } from "../commands/canvas-commands";
+import { canvasRect, clampCropSide, cropFrameOf, isCropped, outputRect, sameFrame, viewRegion, type CropFrame } from "../model/crop";
 import { blankPixels, canvasLayerName, clampCanvasSide, DEFAULT_NEW_CANVAS, type NewCanvasSpec } from "../model/new-canvas";
 import {
   duplicateLayerCommand,
@@ -67,7 +68,7 @@ export const TOOLS: readonly ToolInfo[] = [
   { id: "brush", label: "Brush", key: "B" },
   { id: "eraser", label: "Eraser", key: "E" },
   { id: "text", label: "Text", key: "T" },
-  { id: "crop", label: "Crop", key: "C", comingIn: "M7" },
+  { id: "crop", label: "Crop", key: "C" },
   { id: "eyedropper", label: "Eyedropper", key: "I" },
 ];
 
@@ -458,13 +459,13 @@ export class Editor {
     });
   }
 
-  /** Ctrl+C: puts the finished meme on the clipboard, at canvas size. */
+  /** Ctrl+C: puts the finished meme on the clipboard, at canvas size or as the crop frame takes it. */
   async copyImage(): Promise<void> {
     await this.exchange("copy", async () => {
       const pixels = await this.exportPixels();
       if (!pixels) return;
       await writeClipboardImage(pixels, () => encodeImage(pixels, "png"));
-      this.setMessage(`Copied the meme (${pixels.width} × ${pixels.height})`);
+      this.setMessage(`Copied the meme (${pixels.width} × ${pixels.height}${isCropped(this.doc) ? ", cropped" : ""})`);
     });
   }
 
@@ -480,7 +481,7 @@ export class Editor {
       const pixels = await this.exportPixels();
       if (!pixels) return;
       const written = await writeSavedFile(path, await encodeImage(pixels, formatOfName(path)));
-      this.setMessage(`Saved ${written.split(/[\\/]/).pop() ?? written}`);
+      this.setMessage(`Saved ${written.split(/[\\/]/).pop() ?? written} (${pixels.width} × ${pixels.height}${isCropped(this.doc) ? ", cropped" : ""})`);
     });
   }
 
@@ -497,7 +498,8 @@ export class Editor {
   }
 
   /**
-   * The finished meme as straight-alpha pixels at canvas size, drawn without view aids.
+   * The finished meme as straight-alpha pixels, drawn without view aids: the canvas, or
+   * what the crop frame takes when it's on.
    * Waits for layers whose JPEG-ify is still being made, so the export has it too.
    */
   private async exportPixels(): Promise<RgbaImage | null> {
@@ -505,10 +507,11 @@ export class Editor {
       this.setMessage("Nothing to copy yet: open an image first");
       return null;
     }
-    let pixels = this.compositor.readPixels(this.doc);
+    // What the crop frame takes, if it's on (#102); otherwise the canvas.
+    let pixels = this.compositor.readPixels(this.doc, { region: outputRect(this.doc) });
     for (let i = 0; i < 3 && !this.jpeg.idle; i++) {
       await this.jpeg.settled();
-      pixels = this.compositor.readPixels(this.doc);
+      pixels = this.compositor.readPixels(this.doc, { region: outputRect(this.doc) });
     }
     // readPixels composited without view aids; draw the view again.
     this.composited = null;
@@ -930,6 +933,52 @@ export class Editor {
     this.requestRender();
   }
 
+  // ---- crop frame (#102) -------------------------------------------------------------
+
+  /** The crop frame: the document's, or an unused one around the canvas. Previews included. */
+  get cropFrame(): CropFrame {
+    return cropFrameOf(this.displayDoc);
+  }
+
+  /** Shows the frame at `frame` while a handle is dragged, until setCrop() or cancelPreview(). */
+  previewCrop(frame: CropFrame): void {
+    this.text.end();
+    this.preview({ ...this.doc, crop: frame });
+  }
+
+  /** Sets the crop frame as one undo step. The first change makes a frame, turned on. */
+  setCrop(frame: Omit<CropFrame, "enabled"> & { enabled?: boolean }, label: string): void {
+    if (isEmpty(this.doc) || this.painter.active) return this.cancelPreview();
+    this.text.end();
+    const max = this.maxTextureSide;
+    const next: CropFrame = {
+      x: Math.round(frame.x),
+      y: Math.round(frame.y),
+      width: clampCropSide(frame.width, max),
+      height: clampCropSide(frame.height, max),
+      enabled: frame.enabled ?? this.doc.crop?.enabled ?? true,
+    };
+    if (sameFrame(next, this.doc.crop)) return this.cancelPreview();
+    this.commit(setCropCommand(next, label));
+  }
+
+  /** Turns the crop frame on or off. It keeps its size and place either way. */
+  toggleCrop(): void {
+    const frame = cropFrameOf(this.doc);
+    this.setCrop({ ...frame, enabled: !frame.enabled }, frame.enabled ? "Turn crop frame off" : "Turn crop frame on");
+  }
+
+  /** Puts the crop frame back around the canvas. On or off stays as it was. */
+  resetCrop(): void {
+    this.setCrop({ ...canvasRect(this.doc), enabled: cropFrameOf(this.doc).enabled }, "Reset crop frame");
+  }
+
+  /** Width and height typed in the Crop tool's options; the top-left corner stays. */
+  setCropSize(width: number, height: number): void {
+    const frame = cropFrameOf(this.doc);
+    this.setCrop({ ...frame, width, height, enabled: this.doc.crop ? frame.enabled : true }, "Resize crop frame");
+  }
+
   // ---- view --------------------------------------------------------------------------
 
   setView(view: ViewState): void {
@@ -946,12 +995,14 @@ export class Editor {
   /** Fits the whole document in the window (enlarging small images too). */
   fitToWindow(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    this.setView(fitView(this.doc.width, this.doc.height, w, h, true));
+    const out = outputRect(this.doc);
+    this.setView(atRect(fitView(out.width, out.height, w, h, true), out));
   }
 
   actualSize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    this.setView(centered(this.doc.width, this.doc.height, w, h, clampZoom(1)));
+    const out = outputRect(this.doc);
+    this.setView(atRect(centered(out.width, out.height, w, h, clampZoom(1)), out));
   }
 
   // ---- rendering ---------------------------------------------------------------------
@@ -978,8 +1029,9 @@ export class Editor {
     }
     if (this.fitting) this._view = fitView(doc.width, doc.height, clientWidth, clientHeight);
     try {
-      const options = this.viewOptions;
-      const ghostKey = options.ghost ? `${options.ghost.layerId}:${options.ghost.alpha}` : "";
+      const region = viewRegion(doc, this.maxTextureSide);
+      const options = { ...this.viewOptions, region };
+      const ghostKey = `${options.ghost ? `${options.ghost.layerId}:${options.ghost.alpha}` : ""}|${region.x},${region.y},${region.width},${region.height}`;
       if (
         doc !== this.composited ||
         ghostKey !== this.compositedGhost ||
@@ -992,7 +1044,11 @@ export class Editor {
         this.jpeg.sweep();
       }
       this.renderError = "";
-      gpu.screen.draw(gpu.compositor.lastResult, this._view);
+      gpu.screen.draw(gpu.compositor.lastResult, this._view, {
+        region: gpu.compositor.lastRegion,
+        output: outputRect(doc),
+        dim: this._tool === "crop" ? CROP_DIM : OUTSIDE_DIM,
+      });
     } catch (err) {
       // e.g. not enough GPU memory for a huge canvas. Keep the app usable and say why.
       this.renderError = `Can't display this image: ${(err as Error).message}`;
@@ -1062,4 +1118,13 @@ function clampSettings(s: BrushSettings): BrushSettings {
     hardness: clamp(s.hardness, 0, 1),
     opacity: clamp(s.opacity, 0.01, 1),
   };
+}
+
+/** How much darker the picture outside what export takes is drawn: in the Crop tool, and in the others (#102). */
+export const CROP_DIM = 0.6;
+export const OUTSIDE_DIM = 0.35;
+
+/** A view of a `rect.width` × `rect.height` area placed at `rect`, as a view of the canvas. */
+function atRect(view: ViewState, rect: { readonly x: number; readonly y: number }): ViewState {
+  return { ...view, offsetX: view.offsetX - rect.x * view.zoom, offsetY: view.offsetY - rect.y * view.zoom };
 }

@@ -12,11 +12,9 @@ const sheet = (page: import("@playwright/test").Page) => page.getByTestId("short
 test("? opens the shortcut sheet with every tool key and shortcut; Escape closes it", async ({ page }) => {
   await page.keyboard.press("?");
   await expect(sheet(page)).toBeVisible();
-  for (const text of ["Move", "Scissors", "Brush", "Eraser", "Text", "Eyedropper", "Fit to window", "Ctrl+0", "Ctrl+1", "Ctrl+S", "Show this list of shortcuts"]) {
+  for (const text of ["Move", "Scissors", "Brush", "Eraser", "Text", "Crop", "Eyedropper", "Fit to window", "Ctrl+0", "Ctrl+1", "Ctrl+S", "Show this list of shortcuts"]) {
     await expect(sheet(page)).toContainText(text);
   }
-  // Crop isn't here yet, so it isn't listed.
-  await expect(sheet(page)).not.toContainText("Crop");
   // Keys only close the sheet while it's open: B doesn't switch tools behind it.
   await page.keyboard.press("b");
   await expect(page.getByTestId("tool-move")).toHaveAttribute("aria-pressed", "true");

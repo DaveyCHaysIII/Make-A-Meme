@@ -72,36 +72,39 @@ export function LayersPanel({ editor }: { editor: Editor }) {
       {rows.length === 0 ? (
         <p class="panel-empty">No layers yet.</p>
       ) : (
-        <ul class="layer-list" data-testid="layer-list">
-          {rows.map(({ layer, index }) => (
-            <LayerRow
-              key={layer.id}
-              editor={editor}
-              layer={layer}
-              selected={layer.id === editor.selectedId}
-              index={index}
-              dropTarget={dragOver === index}
-              onDragRow={(down) => {
-                // The row under the pointer, as its index in the bottom-to-top stack.
-                const rowAt = (x: number, y: number) => {
-                  const i = Number(hitTest(x, y, '[data-testid="layer-row"]')?.dataset.index);
-                  return Number.isInteger(i) ? i : null;
-                };
-                trackPointerDrag(down, {
-                  move: (x, y) => setDragOver(rowAt(x, y)),
-                  end: (x, y) => {
-                    setDragOver(null);
-                    const to = rowAt(x, y);
-                    // The dragged layer ends up selected, as a click on it would.
-                    editor.select(layer.id);
-                    if (to !== null && to !== index) editor.reorderLayer(layer.id, to);
-                  },
-                  cancel: () => setDragOver(null),
-                });
-              }}
-            />
-          ))}
-        </ul>
+        <>
+          <CropRow editor={editor} />
+          <ul class="layer-list" data-testid="layer-list">
+            {rows.map(({ layer, index }) => (
+              <LayerRow
+                key={layer.id}
+                editor={editor}
+                layer={layer}
+                selected={layer.id === editor.selectedId}
+                index={index}
+                dropTarget={dragOver === index}
+                onDragRow={(down) => {
+                  // The row under the pointer, as its index in the bottom-to-top stack.
+                  const rowAt = (x: number, y: number) => {
+                    const i = Number(hitTest(x, y, '[data-testid="layer-row"]')?.dataset.index);
+                    return Number.isInteger(i) ? i : null;
+                  };
+                  trackPointerDrag(down, {
+                    move: (x, y) => setDragOver(rowAt(x, y)),
+                    end: (x, y) => {
+                      setDragOver(null);
+                      const to = rowAt(x, y);
+                      // The dragged layer ends up selected, as a click on it would.
+                      editor.select(layer.id);
+                      if (to !== null && to !== index) editor.reorderLayer(layer.id, to);
+                    },
+                    cancel: () => setDragOver(null),
+                  });
+                }}
+              />
+            ))}
+          </ul>
+        </>
       )}
       <Properties editor={editor} />
     </aside>
@@ -116,6 +119,43 @@ interface RowProps {
   index: number;
   dropTarget: boolean;
   onDragRow: (down: PointerEvent) => void;
+}
+
+/**
+ * The crop frame, pinned above the layers (#102). Click it for the Crop tool; its eye turns
+ * the frame on or off, like hiding a layer.
+ */
+function CropRow({ editor }: { editor: Editor }) {
+  const frame = editor.cropFrame;
+  return (
+    <div
+      class={`layer crop-row${editor.tool === "crop" ? " selected" : ""}${frame.enabled ? "" : " hidden-layer"}`}
+      data-testid="crop-row"
+      data-enabled={frame.enabled ? "true" : "false"}
+      title="Crop frame: what Copy and Save take. Click to edit it (C)"
+      onClick={() => editor.setTool("crop")}
+    >
+      <button
+        class="icon-btn eye"
+        data-testid="crop-row-toggle"
+        title={frame.enabled ? "Turn the crop frame off" : "Turn the crop frame on"}
+        aria-pressed={frame.enabled}
+        onClick={(e) => {
+          e.stopPropagation();
+          editor.toggleCrop();
+        }}
+      >
+        <Icon name={frame.enabled ? "eye" : "eyeOff"} />
+      </button>
+      <div class="thumb small crop-thumb">
+        <Icon name="crop" />
+      </div>
+      <span class="layer-name">Crop frame</span>
+      <span class="badge" data-testid="crop-row-size">
+        {frame.width} × {frame.height}
+      </span>
+    </div>
+  );
 }
 
 function LayerRow({ editor, layer, selected, index, dropTarget, onDragRow }: RowProps) {
