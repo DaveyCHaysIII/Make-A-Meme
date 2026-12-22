@@ -220,8 +220,10 @@ The rest of the folder:
   pixels to paint (copying a file's image first, so the file never changes), drives the GPU
   brush, and turns the finished stroke into one undo step.
 - [`text-editing.ts`](../src/app/text-editing.ts): creating and editing text. Each change
-  draws the text into a new image (`src/render/text.ts`, with Canvas 2D) and shows it as a
-  preview; finishing the edit commits one command. [`fonts.ts`](../src/app/fonts.ts) loads a
+  draws the text (`src/render/text.ts`, with Canvas 2D) and shows it as a preview. An edit
+  draws every version into one preview image (`ImageStore.replace`, #73), and finishing the
+  edit commits one command that takes that image over: one new image per edit, not per
+  keystroke. [`fonts.ts`](../src/app/fonts.ts) loads a
   font before text is drawn in it, and spots a font that isn't installed by measuring.
 - [`jpeg.ts`](../src/app/jpeg.ts) with [`jpeg-encode.ts`](../src/app/jpeg-encode.ts) and
   [`jpeg-worker.ts`](../src/app/jpeg-worker.ts): "needs more JPEG". It re-encodes a layer's

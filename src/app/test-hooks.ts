@@ -69,6 +69,8 @@ export interface TestHooks {
   readOutput(): RawImage;
   /** The leak check (#73): images nobody holds, and images on screen that are gone. */
   checkImages(): { unreferenced: string[]; missing: string[] };
+  /** How many images have been made so far, and how many exist now. */
+  imageCounts(): { created: number; live: number };
   /**
    * The composited document; with `preview`, the preview document (a drag in progress).
    * Never includes view-only aids such as the Scissors ghost unless `ghost` is passed.
@@ -164,6 +166,9 @@ export function installTestHooks(editor: Editor): void {
     },
     checkImages() {
       return editor.checkImages();
+    },
+    imageCounts() {
+      return { created: editor.images.created, live: editor.images.size };
     },
     crop() {
       const c = editor.doc.crop;

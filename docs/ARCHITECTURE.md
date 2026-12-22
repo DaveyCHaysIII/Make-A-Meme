@@ -67,6 +67,11 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   screen, the text being typed and a stroke in progress. After every e2e test the leak
   check requires each stored image to have a holder and each image on screen to exist.
   Nothing frees images by this list: it only catches mistakes.
+- **A text edit draws into one image** (#73). The first change of an edit makes a preview
+  image; every later keystroke, font load or drag frame redraws into it with
+  `ImageStore.replace`, and the command that ends the edit takes it over. Only an image no
+  command holds yet is ever replaced, so undo always finds the pixels it left. Replacing
+  bumps `ImageStore.revision`, which the JPEG-ify cache uses to tell new pixels from old.
 - Selection, the active tool and the view (zoom/pan) are editor state, not document state,
   so they are not undoable.
 - Continuous edits (a drag, a slider) show a **preview** document while in progress and
