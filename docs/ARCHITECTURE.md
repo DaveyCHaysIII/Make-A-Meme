@@ -139,6 +139,14 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
 - The screen composites a region too (`viewRegion`): the canvas, the crop frame and the layers
   that hang off the canvas, kept within half the canvas's longer side around it. When every
   layer is on the canvas that is just the canvas, so the cost is the same as before.
+- **Speed (M7 speed pass).** A frame's budget at 60 fps is 16.7 ms, and on a 4K canvas the
+  GPU's memory traffic is what fills it. So nothing during a drag may wait for the GPU:
+  no allocations (each checks for errors, a round trip), no reading pixels back. A small
+  layer is drawn in its own box, not over the whole canvas (`src/render/pass-rect.ts`).
+  Masks are drawn into the buffers they had. `tests/e2e/speed.spec.ts` checks that drags
+  allocate nothing; `npm run bench` measures main-thread time per interaction on a 4K
+  canvas; Ctrl+Shift+F shows frame timing in the app, for checking on a real PC (this
+  container's GPU is software, so its GPU timings mean nothing).
 - Encoding (`src/app/export-encode.ts`, in a worker by `export.ts`, on the main thread where
   a worker can't draw): an opaque meme is a PNG from the canvas's own encoder, which is fast
   and exact when nothing is transparent; one with transparency goes through our PNG encoder

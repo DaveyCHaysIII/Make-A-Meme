@@ -219,6 +219,11 @@ The rest of the folder:
 - [`painting.ts`](../src/app/painting.ts): runs a brush or eraser stroke. It decides which
   pixels to paint (copying a file's image first, so the file never changes), drives the GPU
   brush, and turns the finished stroke into one undo step.
+- [`frame-stats.ts`](../src/app/frame-stats.ts) and
+  [`gpu-timer.ts`](../src/render/gpu-timer.ts): the frame timing Ctrl+Shift+F shows in the
+  status bar (frames a second, and CPU and GPU time a frame), for checking the speed targets
+  on a real PC. `npm run bench` ([`scripts/bench.ts`](../scripts/bench.ts)) measures the same
+  in the browser build.
 - [`text-editing.ts`](../src/app/text-editing.ts): creating and editing text. Each change
   draws the text (`src/render/text.ts`, with Canvas 2D) and shows it as a preview. An edit
   draws every version into one preview image (`ImageStore.replace`, #73), and finishing the
@@ -248,7 +253,10 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
 - **[`compositor.ts`](../src/render/compositor.ts)** draws a document: for each visible layer,
   it runs one shader pass over the whole canvas. Each pass reads the result so far plus the
   layer's pixels, and writes the combined result into a second buffer. The two buffers swap
-  each time ("ping-pong"). The main shader, `LAYER_FS` near the top, does this per pixel:
+  each time ("ping-pong"). A layer that covers at most half the picture (a caption, a
+  sticker) is drawn only inside its box instead ([`pass-rect.ts`](../src/render/pass-rect.ts)):
+  the box is copied to the other buffer, and the pass is limited to it with the GPU's
+  scissor test, so it costs its own size, not the whole canvas. The main shader, `LAYER_FS` near the top, does this per pixel:
   find where this canvas pixel lands in the layer (inverse transform), sample the layer,
   multiply by the cut-out mask and the opacity, then blend.
 - **[`adjust.ts`](../src/render/adjust.ts)**: the colour adjustments and filters, again once
@@ -257,7 +265,8 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
   overlay). The same formulas appear twice, once in TypeScript and once in GLSL, so tests
   can check one against the other.
 - **[`mask.ts`](../src/render/mask.ts)** turns a cut-out's polygons into a grayscale mask
-  image on the GPU, then blurs it for feathering. [`mask-plan.ts`](../src/render/mask-plan.ts)
+  image on the GPU, then blurs it for feathering. It draws into the layer's previous mask
+  and keeps its scratch buffers, so a Scissors drag allocates nothing. [`mask-plan.ts`](../src/render/mask-plan.ts)
   works out the sizes beforehand.
 - **[`brush.ts`](../src/render/brush.ts)** paints strokes into a layer's pixels on the GPU;
   [`paint-image.ts`](../src/render/paint-image.ts) is the CPU copy of those pixels, which

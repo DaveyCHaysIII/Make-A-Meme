@@ -313,6 +313,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 .status .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .status .help { margin-left: auto; flex: none; }
 .status .version { flex: none; }
+.status .frame-timing { flex: none; font-variant-numeric: tabular-nums; color: var(--accent, inherit); }
 
 /* ---- shortcut sheet -------------------------------------------------------------- */
 

@@ -70,6 +70,8 @@ export class MaskRenderer {
   readonly maxSide: number;
   private msaa: { framebuffer: WebGLFramebuffer; color: WebGLRenderbuffer; stencil: WebGLRenderbuffer; width: number; height: number } | null =
     null;
+  /** Scratch masks for feathering, kept between masks so a drag allocates nothing. */
+  private scratch: { hard?: RenderTarget | undefined; tmp?: RenderTarget | undefined } = {};
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.fillProgram = compileProgram(gl, FILL_VS, FILL_FS);
@@ -91,13 +93,23 @@ export class MaskRenderer {
     this.maxSide = Math.min(MASK_MAX_SIDE, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
   }
 
-  /** Draws the mask for a cut-out on a layer of the given size. The caller owns the result. */
-  build(cutout: Cutout, layerWidth: number, layerHeight: number): RenderTarget {
+  /**
+   * Draws the mask for a cut-out on a layer of the given size. The caller owns the result.
+   * `reuse`, the layer's previous mask, is drawn into if it is the right size, so a drag
+   * that reshapes a cut-out allocates nothing (allocating waits for the GPU).
+   */
+  build(cutout: Cutout, layerWidth: number, layerHeight: number, reuse?: RenderTarget): RenderTarget {
     const { gl } = this;
     const plan = maskPlan(layerWidth, layerHeight, cutout.feather, this.maxSide);
     const { width, height } = plan;
     const msaa = this.ensureMsaa(width, height);
-    const hard = createRenderTarget(gl, width, height, gl.R8);
+    const fits = (t: RenderTarget | undefined, w: number, h: number): t is RenderTarget => !!t && t.width === w && t.height === h;
+    // Without feathering the hard mask is the result; with it, a scratch kept between masks.
+    const hard = plan.blur
+      ? this.scratchTarget("hard", width, height)
+      : fits(reuse, width, height)
+        ? reuse
+        : createRenderTarget(gl, width, height, gl.R8);
 
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
@@ -153,16 +165,8 @@ export class MaskRenderer {
     }
 
     const { width: bw, height: bh, sigma, radius } = plan.blur;
-    let tmp: RenderTarget | undefined;
-    let out: RenderTarget;
-    try {
-      tmp = createRenderTarget(gl, bw, bh, gl.R8);
-      out = createRenderTarget(gl, bw, bh, gl.R8);
-    } catch (err) {
-      deleteRenderTarget(gl, hard);
-      if (tmp) deleteRenderTarget(gl, tmp);
-      throw err;
-    }
+    const tmp = this.scratchTarget("tmp", bw, bh);
+    const out = fits(reuse, bw, bh) ? reuse : createRenderTarget(gl, bw, bh, gl.R8);
     gl.useProgram(this.blurProgram);
     gl.uniform1i(this.blurU.u_src!, 0);
     gl.uniform2f(this.blurU.u_outSize!, bw, bh);
@@ -181,9 +185,18 @@ export class MaskRenderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
-    deleteRenderTarget(gl, hard);
-    deleteRenderTarget(gl, tmp);
     return out;
+  }
+
+  /** A scratch mask of exactly this size, kept for the next mask (only the latest size). */
+  private scratchTarget(role: "hard" | "tmp", width: number, height: number): RenderTarget {
+    const t = this.scratch[role];
+    if (t && t.width === width && t.height === height) return t;
+    if (t) deleteRenderTarget(this.gl, t);
+    this.scratch[role] = undefined;
+    const fresh = createRenderTarget(this.gl, width, height, this.gl.R8);
+    this.scratch[role] = fresh;
+    return fresh;
   }
 
   /** A multisampled colour + stencil buffer at least `width` × `height`, reused between masks. */
@@ -227,6 +240,8 @@ export class MaskRenderer {
 
   dispose(): void {
     this.freeMsaa();
+    for (const t of Object.values(this.scratch)) if (t) deleteRenderTarget(this.gl, t);
+    this.scratch = {};
     this.gl.deleteProgram(this.fillProgram);
     this.gl.deleteProgram(this.blurProgram);
     this.gl.deleteBuffer(this.buffer);

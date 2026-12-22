@@ -1,5 +1,6 @@
 import { appTitle, versionLabel } from "../app/app-info";
 import type { Editor } from "../app/editor";
+import { formatFrameSummary } from "../app/frame-stats";
 import { isEmpty } from "../model/document";
 import { isCropped, outputRect } from "../model/crop";
 
@@ -9,6 +10,7 @@ export function StatusBar({ editor }: { editor: Editor }) {
   // What Copy and Save take: the crop frame when it's on (#102).
   const out = outputRect(doc);
   const cropped = isCropped(doc);
+  const frames = editor.frameSummary;
   const extra = [
     editor.history.undoLabel && `Ctrl+Z: undo ${editor.history.undoLabel.toLowerCase()}`,
     editor.message,
@@ -56,6 +58,11 @@ export function StatusBar({ editor }: { editor: Editor }) {
           {t}
         </span>
       ))}
+      {frames && (
+        <span class="frame-timing" data-testid="frame-timing" title="Frame timing (Ctrl+Shift+F to hide): frames a second while something moves, and the time each frame takes">
+          {formatFrameSummary(frames)}
+        </span>
+      )}
       <button class="link help" data-testid="shortcuts-button" title="Keyboard shortcuts (? or F1)" onClick={() => editor.showShortcuts(true)}>
         Shortcuts
       </button>

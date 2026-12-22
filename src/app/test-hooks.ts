@@ -10,6 +10,7 @@ import type { Cutout } from "../model/cutout";
 import { EMPTY_DOC, resizeCanvas, type ImageLayer } from "../model/document";
 import type { Editor, ToolId } from "./editor";
 import type { BrushSettings } from "./painting";
+import { renderTargetCount } from "../render/gl";
 import { PaintImage } from "../render/paint-image";
 import { newId } from "./images";
 import { addBrowserFont, addBrowserFontFile } from "../platform/fonts";
@@ -71,6 +72,8 @@ export interface TestHooks {
   checkImages(): { unreferenced: string[]; missing: string[] };
   /** How many images have been made so far, and how many exist now. */
   imageCounts(): { created: number; live: number };
+  /** How many GPU render targets have been made so far (each one waits for the GPU). */
+  renderTargets(): number;
   /**
    * The composited document; with `preview`, the preview document (a drag in progress).
    * Never includes view-only aids such as the Scissors ghost unless `ghost` is passed.
@@ -169,6 +172,9 @@ export function installTestHooks(editor: Editor): void {
     },
     imageCounts() {
       return { created: editor.images.created, live: editor.images.size };
+    },
+    renderTargets() {
+      return renderTargetCount();
     },
     crop() {
       const c = editor.doc.crop;

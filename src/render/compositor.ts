@@ -21,6 +21,7 @@ import {
 } from "./gl";
 import type { Rect } from "../model/cutout";
 import { BrushRenderer, readTargetRect } from "./brush";
+import { BOXED_PASS_MAX_SHARE, layerPassRect } from "./pass-rect";
 import { MaskRenderer } from "./mask";
 import { PaintImage } from "./paint-image";
 import { premultiply, type RgbaImage } from "./pixels";
@@ -227,13 +228,34 @@ export class Compositor {
     gl.uniform1i(this.layerU.u_edit!, 3);
     gl.uniform1i(this.layerU.u_jpeg!, 4);
 
+    const area = region.width * region.height;
     for (const layer of doc.layers) {
       if (!layer.visible || layer.opacity <= 0) continue;
+      const box = layerPassRect(layer, region);
+      // Entirely outside what is drawn: nothing to do.
+      if (!box) continue;
       const tex = this.textureFor(layer);
       if (!tex) continue;
       const ghost = options.ghost?.layerId === layer.id ? options.ghost.alpha : 0;
-      this.drawLayer(layer, tex, a, b, ghost, region);
-      [a, b] = [b, a];
+      if (box.width * box.height <= BOXED_PASS_MAX_SHARE * area) {
+        // A small layer (a caption, a sticker) is drawn in its box only (speed pass): the
+        // box is copied to the other target, which the shader reads as what lies below,
+        // and the result stays in `a`, unchanged outside the box.
+        const x1 = box.x + box.width;
+        const y1 = box.y + box.height;
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.framebuffer);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.framebuffer);
+        gl.blitFramebuffer(box.x, box.y, x1, y1, box.x, box.y, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(box.x, box.y, box.width, box.height);
+        this.drawLayer(layer, tex, b, a, ghost, region);
+        gl.disable(gl.SCISSOR_TEST);
+      } else {
+        this.drawLayer(layer, tex, a, b, ghost, region);
+        [a, b] = [b, a];
+      }
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -572,9 +594,16 @@ export class Compositor {
       seen.add(layer.id);
       const cached = this.masks.get(layer.id);
       if (cached && cached.cutout === layer.cutout && cached.width === layer.width && cached.height === layer.height) continue;
-      if (cached) deleteRenderTarget(this.gl, cached.target);
+      // The old mask is drawn over when it is the right size: a Scissors drag allocates nothing.
       this.masks.delete(layer.id);
-      const target = this.maskRenderer.build(layer.cutout, layer.width, layer.height);
+      let target: RenderTarget;
+      try {
+        target = this.maskRenderer.build(layer.cutout, layer.width, layer.height, cached?.target);
+      } catch (err) {
+        if (cached) deleteRenderTarget(this.gl, cached.target);
+        throw err;
+      }
+      if (cached && cached.target !== target) deleteRenderTarget(this.gl, cached.target);
       this.masks.set(layer.id, { cutout: layer.cutout, width: layer.width, height: layer.height, target });
     }
     for (const [id, m] of this.masks) {

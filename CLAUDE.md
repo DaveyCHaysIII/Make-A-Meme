@@ -17,6 +17,7 @@ npm run typecheck      # tsc --noEmit
 npm test               # vitest unit tests (tests/unit)
 npm run e2e -- --trace off   # Playwright against the browser build (tests/e2e)
 npm run qa:check -- complete # run QA gate 2 locally
+npm run bench          # speed benchmark: main-thread time per interaction on a 4K canvas
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 

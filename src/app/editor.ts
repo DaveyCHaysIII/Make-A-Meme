@@ -34,6 +34,8 @@ import { pickSavePath, writeSavedFile } from "../platform/save";
 import { formatOfName } from "./export-encode";
 import { encodeImage } from "./export";
 import type { RgbaImage } from "../render/pixels";
+import { FrameStats, type FrameSummary } from "./frame-stats";
+import { GpuTimer } from "../render/gpu-timer";
 import { Compositor, type CompositeOptions } from "../render/compositor";
 import { centered, clampZoom, fitView, screenToDoc, zoomAt, type ViewState } from "../render/view";
 import { ScreenRenderer } from "../render/viewport";
@@ -88,7 +90,10 @@ export class Editor {
   readonly history = new History(EMPTY_DOC, 200, (ids) => this.releaseImages(ids));
   readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
-  private gpu: { compositor: Compositor; screen: ScreenRenderer } | null = null;
+  private gpu: { compositor: Compositor; screen: ScreenRenderer; timer: GpuTimer } | null = null;
+  /** Frame timing in the status bar (Ctrl+Shift+F), for checking the speed targets. */
+  private _frameTiming = false;
+  private readonly frameStats = new FrameStats();
 
   private _view: ViewState = { zoom: 1, offsetX: 0, offsetY: 0 };
   /** While true the view re-fits on resize and when the canvas size changes. */
@@ -222,6 +227,23 @@ export class Editor {
 
   get panelsHidden(): boolean {
     return this._panelsHidden;
+  }
+
+  /** Frame timing is shown in the status bar (Ctrl+Shift+F). */
+  get frameTiming(): boolean {
+    return this._frameTiming;
+  }
+
+  /** The latest frame timings, while frame timing is on. */
+  get frameSummary(): FrameSummary | null {
+    return this._frameTiming ? this.frameStats.summary() : null;
+  }
+
+  /** Shows or hides frame timing in the status bar. Off, nothing is timed. */
+  toggleFrameTiming(): void {
+    this._frameTiming = !this._frameTiming;
+    this.frameStats.clear();
+    this.requestRender();
   }
 
   /** The New canvas dialog is open (Ctrl+N, #85). */
@@ -1020,6 +1042,16 @@ export class Editor {
   render(): void {
     const gpu = this.gpu;
     if (!gpu || this.gl.isContextLost()) return;
+    if (!this._frameTiming) return this.draw(gpu);
+    const t0 = performance.now();
+    gpu.timer.begin();
+    this.draw(gpu);
+    gpu.timer.end();
+    this.frameStats.record(t0, performance.now() - t0);
+    gpu.timer.poll((ms) => this.frameStats.recordGpu(ms));
+  }
+
+  private draw(gpu: NonNullable<Editor["gpu"]>): void {
     const doc = this.displayDoc;
     const { clientWidth, clientHeight } = this.canvas;
     const size = `${doc.width}x${doc.height}`;
@@ -1065,6 +1097,7 @@ export class Editor {
         (layer) => this.jpeg.lookup(layer),
       ),
       screen: new ScreenRenderer(this.gl, this.canvas),
+      timer: new GpuTimer(this.gl),
     };
   }
 
