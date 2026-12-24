@@ -652,3 +652,28 @@ test("an edit waiting for its font keeps its image until it commits (#73)", asyn
   expect(await api.checkImages()).toEqual({ unreferenced: [], missing: [] });
   await page.close();
 });
+
+test("a long text pasted near the bottom doesn't scroll the canvas area, and Ctrl+0 shows the whole picture (#84)", async ({ page }) => {
+  await page.keyboard.press("t");
+  await clickDoc(page, 200, 280);
+  const editor = page.getByTestId("text-editor");
+  await expect(editor).toBeFocused();
+  const long = Array.from({ length: 20 }, (_, i) => `line ${i} of a long caption`).join("\n");
+  // Inserted in one go, as a paste is.
+  await page.keyboard.insertText(long);
+  await page.keyboard.type("!");
+  await expect.poll(() => editor.inputValue()).toContain("caption!");
+  const scrolled = () =>
+    page.evaluate(() => {
+      const v = document.querySelector(".viewport")!;
+      return [v.scrollLeft, v.scrollTop];
+    });
+  expect(await scrolled()).toEqual([0, 0]);
+  await page.keyboard.press("Control+0");
+  expect(await scrolled()).toEqual([0, 0]);
+  // The picture is fitted in the canvas area: its middle is the canvas area's middle.
+  const box = (await page.getByTestId("canvas").boundingBox())!;
+  const view = await hooks(page).view();
+  expect(view.offsetX + (W / 2) * view.zoom).toBeCloseTo(box.width / 2, 0);
+  expect(view.offsetY + (H / 2) * view.zoom).toBeCloseTo(box.height / 2, 0);
+});

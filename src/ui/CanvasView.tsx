@@ -35,7 +35,19 @@ export function CanvasView({ editor, onInput }: { editor: Editor; onInput: (inpu
     const input = attachCanvasInput(editor, el, setDragging);
     onInput(input);
     editor.requestRender();
-    return () => input.dispose();
+    // The canvas area never scrolls: the view pans instead. Without this the browser scrolls
+    // it to keep a text box's caret in sight, and the picture and the view no longer line up (#84).
+    const unscroll = () => {
+      if (el.scrollTop !== 0 || el.scrollLeft !== 0) {
+        el.scrollTop = 0;
+        el.scrollLeft = 0;
+      }
+    };
+    el.addEventListener("scroll", unscroll);
+    return () => {
+      el.removeEventListener("scroll", unscroll);
+      input.dispose();
+    };
   }, [editor]);
 
   return (
