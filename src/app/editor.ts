@@ -252,8 +252,8 @@ export class Editor {
     return this._cropGrid;
   }
 
-  toggleCropGrid(): void {
-    this._cropGrid = !this._cropGrid;
+  setCropGrid(on: boolean): void {
+    this._cropGrid = on;
     this.requestRender();
   }
 
