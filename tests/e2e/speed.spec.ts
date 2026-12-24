@@ -112,3 +112,32 @@ test("dragging the crop frame out past the canvas doesn't allocate each frame (#
   expect(made).toBeLessThanOrEqual(2);
   expect((await api.crop())!.width).toBeGreaterThan(1024);
 });
+
+test("dragging the crop frame back and forth across the canvas edge doesn't reallocate on every crossing (#115)", async ({ page }) => {
+  const api = hooks(page);
+  await api.newDocument(1024, 768);
+  await api.addRawLayer(solid(1024, 768, [200, 60, 40, 255]));
+  await page.getByTestId("zoom-fit").click();
+  await page.keyboard.press("c");
+  const handle = (await page.getByTestId("crop-handle-se").boundingBox())!;
+  const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  // Out past the corner once (one step up in size is expected), then back and forth.
+  await page.mouse.move(x + 30, y + 30);
+  await drawn(page);
+  const before = await api.renderTargets();
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.move(x - 30, y - 30);
+    await drawn(page);
+    await page.mouse.move(x + 30, y + 30);
+    await drawn(page);
+  }
+  expect(await api.renderTargets()).toBe(before);
+  // Ending inside the canvas: about a second later the region shrinks back to it, once.
+  await page.mouse.move(x - 30, y - 30);
+  await page.mouse.up();
+  await expect.poll(() => api.renderTargets(), { timeout: 5000 }).toBe(before + 2);
+  await page.waitForTimeout(1500);
+  expect(await api.renderTargets()).toBe(before + 2);
+});
