@@ -5,7 +5,7 @@
  */
 import { History, referencedImages, type Command } from "../commands/history";
 import { newCanvasCommand, setCropCommand } from "../commands/canvas-commands";
-import { canvasRect, clampCropSide, cropFrameOf, isCropped, outputRect, sameFrame, viewRegion, type CropFrame } from "../model/crop";
+import { canvasRect, clampCropSide, cropFrameOf, isCropped, outputRect, sameFrame, sameRect, viewRegion, type CropFrame } from "../model/crop";
 import { blankPixels, canvasLayerName, clampCanvasSide, DEFAULT_NEW_CANVAS, type NewCanvasSpec } from "../model/new-canvas";
 import {
   duplicateLayerCommand,
@@ -46,7 +46,7 @@ import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, Painter, type BrushSettings, type Strok
 import { flip, translate } from "../tools/transform-math";
 import { cropLayerCommand } from "../commands/cutout-commands";
 import { removeFileCommand } from "../commands/file-commands";
-import { keptBounds, MAX_FEATHER } from "../model/cutout";
+import { keptBounds, MAX_FEATHER, type Rect } from "../model/cutout";
 import { FileLibrary, makeThumbnail, type FileEntry } from "./files";
 import { cropSource, ImageStore, MAX_IMPORT_SIDE, newId } from "./images";
 import { importToLibrary, type ImportResult, type PastedPixels } from "./import";
@@ -112,6 +112,9 @@ export class Editor {
   /** compositor.generation right after our last composite, to notice composites by others. */
   private compositedGeneration = -1;
   private lastDocSize = "0x0";
+  /** The region the screen was last composited over, kept a while after it could shrink (#115). */
+  private heldRegion: { region: Rect; doc: string; until: number } | null = null;
+  private shrinkTimer: ReturnType<typeof setTimeout> | null = null;
   private frame = 0;
   private picking = false;
   /** A paste, copy or save is under way: another waits for it rather than racing it. */
@@ -1072,7 +1075,7 @@ export class Editor {
     }
     if (this.fitting) this._view = fitView(doc.width, doc.height, clientWidth, clientHeight);
     try {
-      const region = viewRegion(doc, this.maxTextureSide);
+      const region = this.screenRegion(doc, viewRegion(doc, this.maxTextureSide), size);
       const options = { ...this.viewOptions, region };
       const ghostKey = `${options.ghost ? `${options.ghost.layerId}:${options.ghost.alpha}` : ""}|${region.x},${region.y},${region.width},${region.height}`;
       if (
@@ -1098,6 +1101,37 @@ export class Editor {
       gpu.screen.draw(null, this._view);
     }
     this.emit();
+  }
+
+  /**
+   * The region to composite the screen over: `want` when it grows, but a smaller `want` only
+   * once it has been enough for REGION_HOLD_MS (#115). A drag that crosses the canvas edge
+   * back and forth would otherwise resize, and so reallocate, the full-size buffers on every
+   * crossing; Windows frees those lazily, so memory climbed by gigabytes during the drag.
+   */
+  private screenRegion(doc: Doc, want: Rect, docSize: string): Rect {
+    const now = performance.now();
+    const held = this.heldRegion;
+    if (held && held.doc === docSize && contains(held.region, want) && !sameRect(held.region, want)) {
+      if (now < held.until) {
+        this.scheduleShrink(held.until - now);
+        return held.region;
+      }
+    }
+    if (!held || held.doc !== docSize || !sameRect(held.region, want)) {
+      this.heldRegion = { region: want, doc: docSize, until: now + REGION_HOLD_MS };
+    } else {
+      held.until = now + REGION_HOLD_MS;
+    }
+    return want;
+  }
+
+  private scheduleShrink(ms: number): void {
+    if (this.shrinkTimer !== null) return;
+    this.shrinkTimer = setTimeout(() => {
+      this.shrinkTimer = null;
+      this.requestRender();
+    }, ms + 16);
   }
 
   private createGpu(): void {
@@ -1162,6 +1196,13 @@ function clampSettings(s: BrushSettings): BrushSettings {
     hardness: clamp(s.hardness, 0, 1),
     opacity: clamp(s.opacity, 0.01, 1),
   };
+}
+
+/** How long the screen keeps a larger region after it could shrink (#115). */
+export const REGION_HOLD_MS = 1000;
+
+function contains(outer: Rect, inner: Rect): boolean {
+  return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 }
 
 /** How much darker the picture outside what export takes is drawn: in the Crop tool, and in the others (#102). */
