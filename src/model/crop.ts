@@ -115,21 +115,25 @@ export function viewRegion(doc: Doc, maxSide: number): Rect {
   if (doc.width <= 0 || doc.height <= 0) return canvasRect(doc);
   const out = outputRect(doc);
   const frame = doc.crop;
-  let minX = Math.min(0, frame ? frame.x : 0);
-  let minY = Math.min(0, frame ? frame.y : 0);
-  let maxX = Math.max(doc.width, frame ? frame.x + frame.width : 0);
-  let maxY = Math.max(doc.height, frame ? frame.y + frame.height : 0);
+  // Anything off the canvas grows the region in steps, so dragging a layer or the crop frame
+  // past the edge doesn't make the GPU reallocate its full-size buffers on every frame (#115).
+  const step = regionStep(doc);
+  const lo = (v: number) => Math.min(0, Math.floor(v / step) * step);
+  const hiX = (v: number) => Math.max(doc.width, doc.width + Math.ceil((v - doc.width) / step) * step);
+  const hiY = (v: number) => Math.max(doc.height, doc.height + Math.ceil((v - doc.height) / step) * step);
+  let minX = frame ? lo(frame.x) : 0;
+  let minY = frame ? lo(frame.y) : 0;
+  let maxX = frame ? hiX(frame.x + frame.width) : doc.width;
+  let maxY = frame ? hiY(frame.y + frame.height) : doc.height;
   const reach = Math.ceil(Math.max(doc.width, doc.height) / 2);
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     const b = layerBounds(layer.transform, layer.width, layer.height);
     if (![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) continue;
-    // In steps of REGION_STEP, so dragging a layer off the canvas doesn't make the GPU
-    // reallocate its buffers on every frame.
-    minX = Math.min(minX, Math.max(-reach, Math.floor(b.minX / REGION_STEP) * REGION_STEP));
-    minY = Math.min(minY, Math.max(-reach, Math.floor(b.minY / REGION_STEP) * REGION_STEP));
-    maxX = Math.max(maxX, Math.min(doc.width + reach, doc.width + Math.ceil((b.maxX - doc.width) / REGION_STEP) * REGION_STEP));
-    maxY = Math.max(maxY, Math.min(doc.height + reach, doc.height + Math.ceil((b.maxY - doc.height) / REGION_STEP) * REGION_STEP));
+    minX = Math.min(minX, Math.max(-reach, lo(b.minX)));
+    minY = Math.min(minY, Math.max(-reach, lo(b.minY)));
+    maxX = Math.max(maxX, Math.min(doc.width + reach, hiX(b.maxX)));
+    maxY = Math.max(maxY, Math.min(doc.height + reach, hiY(b.maxY)));
   }
   // Too big for one texture: keep the output, and as much around it as fits.
   [minX, maxX] = fitSpan(minX, maxX, out.x, out.x + out.width, maxSide);
@@ -137,8 +141,17 @@ export function viewRegion(doc: Doc, maxSide: number): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-/** Layers hanging off the canvas grow the screen's region in steps of this many pixels. */
+/** The smallest step the screen's region grows in, when something hangs off the canvas. */
 export const REGION_STEP = 64;
+
+/**
+ * How far the screen's region grows at a time past the canvas: an eighth of its longer side,
+ * in whole REGION_STEPs. On a big picture shown small, 64 px is a few screen pixels, so a
+ * 64 px step would still reallocate the buffers several times a second during a drag (#115).
+ */
+export function regionStep(doc: Doc): number {
+  return Math.max(REGION_STEP, Math.ceil(Math.max(doc.width, doc.height) / 8 / REGION_STEP) * REGION_STEP);
+}
 
 /** Shrinks [lo, hi] to at most `max` long, keeping [keepLo, keepHi] inside it if that fits. */
 function fitSpan(lo: number, hi: number, keepLo: number, keepHi: number, max: number): [number, number] {

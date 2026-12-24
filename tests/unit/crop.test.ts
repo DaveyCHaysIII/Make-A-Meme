@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dragCropHandle, isCropped, moveCropRect, outputRect, viewRegion, cropFrameOf } from "../../src/model/crop";
+import { dragCropHandle, isCropped, moveCropRect, outputRect, REGION_STEP, regionStep, viewRegion, cropFrameOf } from "../../src/model/crop";
 import { canvasState, emptyIfNoLayers, EMPTY_DOC, insertLayer, removeLayer, resizeCanvas, withSize, type Doc, type ImageLayer } from "../../src/model/document";
 import { setCropCommand } from "../../src/commands/canvas-commands";
 import { removeLayerCommand } from "../../src/commands/layer-commands";
@@ -88,9 +88,22 @@ describe("viewRegion", () => {
     expect(viewRegion(insertLayer(doc400(), layer("off", 100, 100, 425, -12)), MAX)).toEqual(viewRegion(doc, MAX));
     doc = insertLayer(doc, layer("far", 10, 10, 5000, 5000));
     expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 600, height: 564 });
-    // The frame is always in, however far out.
+    // The frame is always in, however far out, rounded out to a step too (#115).
     doc = { ...doc, crop: { x: -900, y: 0, width: 10, height: 10, enabled: false } };
-    expect(viewRegion(doc, MAX).x).toBe(-900);
+    expect(viewRegion(doc, MAX).x).toBe(-960);
+  });
+
+  it("grows past the canvas in steps of an eighth of a big picture, so dragging the frame out keeps the buffers (#115)", () => {
+    const big = { ...doc400(), width: 4148, height: 3319 };
+    expect(regionStep(big)).toBe(576);
+    expect(regionStep(doc400())).toBe(REGION_STEP);
+    const at = (w: number, h: number) => viewRegion({ ...big, crop: { x: 0, y: 0, width: w, height: h, enabled: true } }, 16384);
+    // A drag of the bottom-right corner 1 to 500 pixels past the canvas: one size throughout.
+    const first = at(4149, 3320);
+    expect(first).toEqual({ x: 0, y: 0, width: 4148 + 576, height: 3319 + 576 });
+    for (const d of [10, 100, 300, 500]) expect(at(4148 + d, 3319 + d)).toEqual(first);
+    // Inside the canvas it's just the canvas.
+    expect(at(2000, 1000)).toEqual({ x: 0, y: 0, width: 4148, height: 3319 });
   });
 
   it("fits in one texture, keeping what export takes", () => {
