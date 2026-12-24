@@ -5,7 +5,7 @@
  */
 import { type Page } from "@playwright/test";
 import { expect, test } from "./helpers/test";
-import { hooks, openApp, openWithDialog, pngFile } from "./helpers/fixtures";
+import { hooks, openApp, openWithDialog, pngFile, solid } from "./helpers/fixtures";
 
 async function pagePoint(page: Page, x: number, y: number): Promise<[number, number]> {
   const box = (await page.getByTestId("canvas").boundingBox())!;
@@ -96,4 +96,19 @@ test("Ctrl+Shift+F shows frame timing in the status bar while something moves, a
   await page.mouse.up();
   await page.keyboard.press("Control+Shift+F");
   await expect(timing).toHaveCount(0);
+});
+
+test("dragging the crop frame out past the canvas doesn't allocate each frame (#115)", async ({ page }) => {
+  // A big picture, shown small: each frame of the drag moves the frame's edge further out.
+  const api = hooks(page);
+  await api.newDocument(1024, 768);
+  await api.addRawLayer(solid(1024, 768, [200, 60, 40, 255]));
+  await page.getByTestId("zoom-fit").click();
+  await page.keyboard.press("c");
+  const handle = (await page.getByTestId("crop-handle-se").boundingBox())!;
+  // Out past the bottom-right corner, into the transparent area.
+  const made = await targetsMadeDuringDrag(page, [handle.x + handle.width / 2, handle.y + handle.height / 2], [80, 60]);
+  // At most one step up in size (two buffers), not two buffers every frame.
+  expect(made).toBeLessThanOrEqual(2);
+  expect((await api.crop())!.width).toBeGreaterThan(1024);
 });
