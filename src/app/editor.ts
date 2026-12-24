@@ -93,6 +93,7 @@ export class Editor {
   private gpu: { compositor: Compositor; screen: ScreenRenderer; timer: GpuTimer } | null = null;
   /** Frame timing in the status bar (Ctrl+Shift+F), for checking the speed targets. */
   private _frameTiming = false;
+  private _cropGrid = false;
   private readonly frameStats = new FrameStats();
 
   private _view: ViewState = { zoom: 1, offsetX: 0, offsetY: 0 };
@@ -243,6 +244,16 @@ export class Editor {
   toggleFrameTiming(): void {
     this._frameTiming = !this._frameTiming;
     this.frameStats.clear();
+    this.requestRender();
+  }
+
+  /** The Crop tool shows a rule-of-thirds grid inside the frame. */
+  get cropGrid(): boolean {
+    return this._cropGrid;
+  }
+
+  setCropGrid(on: boolean): void {
+    this._cropGrid = on;
     this.requestRender();
   }
 

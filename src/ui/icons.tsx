@@ -57,6 +57,7 @@ const paths: Record<string, JSX.Element> = {
   trash: <path d="M4 5.5h12M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5.5M11.5 8.5v5.5" />,
   flipH: <path d="M10 2v16M7.5 5L3 15h4.5zM12.5 5L17 15h-4.5z" />,
   flipV: <path d="M2 10h16M5 7.5L15 3v4.5zM5 12.5L15 17v-4.5z" />,
+  grid: <path d="M3 3h14v14H3zM7.7 3v14M12.3 3v14M3 7.7h14M3 12.3h14" />,
   reset: <path d="M4 10a6 6 0 106-6H6.5M6.5 1.5L4 4l2.5 2.5" />,
   plus: <path d="M10 4v12M4 10h12" />,
   newCanvas: <path d="M4 3h8l4 4v10H4zM12 3v4h4M10 9.5v5M7.5 12h5" />,
