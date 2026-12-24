@@ -1,4 +1,4 @@
-# QA: A long text doesn't scroll the canvas area  (PR #<number>)
+# QA: A long text doesn't scroll the canvas area  (PR #108)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
