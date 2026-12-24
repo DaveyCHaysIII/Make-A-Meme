@@ -100,6 +100,16 @@ function CropOptions({ editor }: { editor: Editor }) {
       >
         <Icon name={frame.enabled ? "eye" : "eyeOff"} />
       </button>
+      <button
+        class="opt"
+        disabled={empty}
+        aria-pressed={editor.cropGrid}
+        title={editor.cropGrid ? "Hide the thirds grid" : "Show a thirds grid inside the frame"}
+        data-testid="crop-grid-toggle"
+        onClick={() => editor.toggleCropGrid()}
+      >
+        <Icon name="grid" />
+      </button>
       <button class="opt" disabled={empty} title="Put the crop frame back around the canvas" data-testid="crop-reset" onClick={() => editor.resetCrop()}>
         <Icon name="reset" />
       </button>

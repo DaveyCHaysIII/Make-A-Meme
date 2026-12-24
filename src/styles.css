@@ -256,8 +256,15 @@ button, input, select { font: inherit; color: inherit; }
 .overlay .handle { fill: #fff; stroke: var(--accent); stroke-width: 1.5; pointer-events: all; }
 .overlay .handle.rotate { cursor: grab; }
 /* Crop frame (#102): drag inside to move it; a dashed outline while it's off. */
+/* Its own look, unlike the Move tool's box: a light frame, corner brackets and edge bars. */
+.overlay.crop { --crop-line: rgba(255, 255, 255, 0.9); }
+.overlay.crop.accent { --crop-line: var(--accent); }
 .overlay .crop-body { fill: transparent; pointer-events: all; cursor: move; }
+.overlay .crop-outline { fill: none; stroke: var(--crop-line); stroke-width: 1.5; }
 .overlay .crop-outline.off { stroke-dasharray: 5 4; }
+.overlay .crop-mark { fill: none; stroke: var(--crop-line); stroke-width: 4; stroke-linecap: square; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.6)); }
+.overlay .crop-grip { fill: transparent; pointer-events: all; }
+.overlay .crop-grid line { stroke: var(--crop-line); stroke-width: 1; opacity: 0.45; }
 
 .hint {
   position: absolute;
