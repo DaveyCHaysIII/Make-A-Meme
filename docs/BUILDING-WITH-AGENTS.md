@@ -106,6 +106,11 @@ unticked. The owner wants 1.0 to ship with both the Windows and the Linux build 
 and complete, so before the 1.0 release every QA checklist's Linux section is ticked too,
 including the old ones (`docs/WORKFLOW.md`). Releases before 1.0 keep it optional.
 
+### 2026-12-24: Linux-only QA checklists
+The owner has no Windows touchpad, so the touchpad checklist became Linux only: its steps
+moved under the Linux heading, with a note saying why (`docs/WORKFLOW.md`). The agent reworded
+the checklist when asked and did not tick anything.
+
 ### 2026-12-21: M7 is split into one PR per item
 M7 has about nine separate items, and the owner left the agent to work through them
 overnight. Each item is its own small feature PR into `dev`, with its own QA file and code

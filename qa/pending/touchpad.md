@@ -2,7 +2,17 @@
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
-Tested on: <Windows version, machine, GPU, touchpad and mouse used>
+**Linux only.** Decided by the owner on 2026-12-24: there is no Windows touchpad to test on, so
+these steps are checked on the Linux laptop only and there is nothing to tick on Windows. The
+Windows build has the same touchpad code (`src/app/canvas-input.ts`).
+
+## Linux (optional)
+
+Doesn't block a release before 1.0; from 1.0 on, every Linux section must be ticked
+(docs/WORKFLOW.md). Leave it unticked if you didn't check Linux; the release notes will say
+"not tested".
+
+Tested on: <distro and version, X11 or Wayland, GPU, touchpad and mouse used>
 
 This needs a laptop touchpad, and a mouse with a notched wheel if you have one. Open a large image and zoom in a little (Ctrl+1) so there's room to pan.
 
@@ -14,12 +24,4 @@ This needs a laptop touchpad, and a mouse with a notched wheel if you have one. 
 - [ ] With each tool (Move, Scissors, Brush, Text) picked, two-finger scroll and pinch → they pan and zoom the same way, and nothing is drawn or moved
 - [ ] Press ? (if the shortcut sheet PR has merged) or F1 → the sheet lists "Touchpad: two-finger scroll · Pan" and "Touchpad: pinch · Zoom toward the fingers"
 - [ ] Note here anything that still feels awkward with the touchpad (the issue asks which actions felt wrong)
-
-## Linux (optional)
-
-Doesn't block a release. Leave it unticked if you didn't check Linux; the release notes will
-say "not tested".
-
-Tested on: <distro and version, X11 or Wayland, GPU, touchpad>
-
-- [ ] Every step above passes on the Linux build (`.AppImage` or `.deb`) → same results as on Windows. On Linux the mouse wheel is the step most likely to differ: if a notch pans instead of zooming, note it here
+- [ ] On Linux the mouse wheel is the step most likely to differ: if a notch pans instead of zooming, note it here
