@@ -255,3 +255,54 @@ test("golden: the Crop tool darkens what's outside the frame, and shows layers h
   // The hint's text depends on the machine's fonts; the frame and handles don't.
   await expect(page.getByTestId("canvas")).toHaveScreenshot("crop-viewport.png", { mask: [page.getByTestId("crop-hint")] });
 });
+
+test("the frame has its own look: brackets, not the Move tool's square handles (#111)", async ({ page }) => {
+  await page.keyboard.press("c");
+  const overlay = page.getByTestId("crop-overlay");
+  await expect(overlay).toHaveClass(/\bcrop\b/);
+  // Eight marks, one per handle: L-shaped brackets at the corners, bars on the edges.
+  await expect(overlay.locator(".crop-mark")).toHaveCount(8);
+  await expect(overlay.locator(".handle")).toHaveCount(0);
+  const corner = await overlay.locator(".crop-mark").first().getAttribute("d");
+  expect(corner?.match(/L/g)).toHaveLength(2);
+  // And it isn't drawn in the accent colour the Move tool uses.
+  const stroke = await overlay.locator(".crop-outline").evaluate((el) => getComputedStyle(el).stroke);
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  });
+  expect(stroke).not.toBe(accent);
+});
+
+test("the thirds grid is a toggle in the Crop tool bar, remembered after a restart (#111)", async ({ page }) => {
+  await page.keyboard.press("c");
+  const toggle = page.getByTestId("crop-grid-toggle");
+  await expect(page.getByTestId("crop-grid")).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const lines = page.getByTestId("crop-grid").locator("line");
+  await expect(lines).toHaveCount(4);
+  // The lines sit at a third and two thirds of the frame.
+  const frame = (await page.getByTestId("crop-body").boundingBox())!;
+  const xs = await lines.evaluateAll((ls) => ls.filter((l) => l.getAttribute("x1") === l.getAttribute("x2")).map((l) => Number(l.getAttribute("x1"))));
+  const left = frame.x - (await page.getByTestId("crop-overlay").boundingBox())!.x;
+  expect(xs.map((x) => (x - left) / frame.width)).toEqual([expect.closeTo(1 / 3, 2), expect.closeTo(2 / 3, 2)]);
+  // Dragging an edge still works with the grid on, and the grid follows the frame.
+  await dragHandle(page, "e", [300, 150]);
+  expect((await hooks(page).crop())?.width).toBe(300);
+  await expect(lines).toHaveCount(4);
+  // Remembered after a restart, and turned off again.
+  await openApp(page);
+  await hooks(page).newDocument(W, H);
+  await hooks(page).addRawLayer(solid(W, H, RED));
+  await page.keyboard.press("c");
+  await expect(page.getByTestId("crop-grid-toggle")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("crop-grid")).toBeVisible();
+  await page.getByTestId("crop-grid-toggle").click();
+  await expect(page.getByTestId("crop-grid")).toHaveCount(0);
+});

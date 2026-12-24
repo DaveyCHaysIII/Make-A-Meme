@@ -64,7 +64,26 @@ export function Toolbar({ editor }: { editor: Editor }) {
   );
 }
 
-/** Crop tool (#102): the frame's size, on or off, and Reset. */
+const CROP_GRID_KEY = "make-a-meme.cropGrid";
+
+/** Whether the Crop tool's thirds grid was on last time (#111). */
+export function loadCropGrid(): boolean {
+  try {
+    return localStorage.getItem(CROP_GRID_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+function saveCropGrid(on: boolean): void {
+  try {
+    localStorage.setItem(CROP_GRID_KEY, on ? "on" : "off");
+  } catch {
+    /* storage unavailable: the grid just isn't remembered */
+  }
+}
+
+/** Crop tool (#102): the frame's size, on or off, the thirds grid (#111), and Reset. */
 function CropOptions({ editor }: { editor: Editor }) {
   const empty = isEmpty(editor.doc);
   const frame = editor.cropFrame;
@@ -99,6 +118,19 @@ function CropOptions({ editor }: { editor: Editor }) {
         onClick={() => editor.toggleCrop()}
       >
         <Icon name={frame.enabled ? "eye" : "eyeOff"} />
+      </button>
+      <button
+        class="opt"
+        disabled={empty}
+        aria-pressed={editor.cropGrid}
+        title={editor.cropGrid ? "Hide the thirds grid" : "Show a thirds grid inside the frame"}
+        data-testid="crop-grid-toggle"
+        onClick={() => {
+          editor.setCropGrid(!editor.cropGrid);
+          saveCropGrid(editor.cropGrid);
+        }}
+      >
+        <Icon name="grid" />
       </button>
       <button class="opt" disabled={empty} title="Put the crop frame back around the canvas" data-testid="crop-reset" onClick={() => editor.resetCrop()}>
         <Icon name="reset" />

@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { attachCanvasInput, type CanvasInput } from "../app/canvas-input";
 import type { Editor } from "../app/editor";
@@ -21,6 +22,10 @@ const CURSORS: Record<ScaleHandle, string> = {
   e: "ew-resize",
   w: "ew-resize",
 };
+
+/** The crop frame's corner brackets: arm length, and the grab area around each mark (CSS px). */
+const CROP_ARM = 18;
+const CROP_GRIP = 16;
 
 /** How far (CSS px) the rotate handle sits outside the layer's top edge. */
 const ROTATE_OFFSET = 28;
@@ -115,24 +120,48 @@ function CropOverlay({ editor }: { editor: Editor }) {
     const [lx, ly] = handleLocal(h, 1, 1);
     return [x0 + lx * (x1 - x0), y0 + ly * (y1 - y0)];
   };
+  const w = x1 - x0;
+  const h = y1 - y0;
+  // Arm length of the corner brackets and half-length of the edge bars, shorter on a small frame.
+  const arm = Math.max(4, Math.min(CROP_ARM, Math.abs(w) / 3, Math.abs(h) / 3));
+  const mark = (handle: CropHandle): string => {
+    const [x, y] = at(handle);
+    const sx = handle.includes("w") ? 1 : -1;
+    const sy = handle.includes("n") ? 1 : -1;
+    if (handle.length === 2) return `M${x + sx * arm},${y} L${x},${y} L${x},${y + sy * arm}`;
+    return handle === "n" || handle === "s" ? `M${x - arm},${y} L${x + arm},${y}` : `M${x},${y - arm} L${x},${y + arm}`;
+  };
   return (
-    <svg class="overlay" data-testid="crop-overlay" data-enabled={frame.enabled ? "true" : "false"}>
-      <rect class="crop-body" data-testid="crop-body" x={x0} y={y0} width={x1 - x0} height={y1 - y0} />
-      <rect class={`outline crop-outline${frame.enabled ? "" : " off"}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} />
-      {CROP_HANDLES.map((h) => {
-        const [x, y] = at(h);
+    <svg class="overlay crop" data-testid="crop-overlay" data-enabled={frame.enabled ? "true" : "false"}>
+      <rect class="crop-body" data-testid="crop-body" x={x0} y={y0} width={w} height={h} />
+      {editor.cropGrid && (
+        <g class="crop-grid" data-testid="crop-grid">
+          {[1, 2].map((i) => (
+            <Fragment key={i}>
+              <line x1={x0 + (w * i) / 3} y1={y0} x2={x0 + (w * i) / 3} y2={y1} />
+              <line x1={x0} y1={y0 + (h * i) / 3} x2={x1} y2={y0 + (h * i) / 3} />
+            </Fragment>
+          ))}
+        </g>
+      )}
+      <rect class={`crop-outline${frame.enabled ? "" : " off"}`} x={x0} y={y0} width={w} height={h} />
+      {CROP_HANDLES.map((handle) => {
+        const [x, y] = at(handle);
         return (
-          <rect
-            key={h}
-            class="handle"
-            data-crop-handle={h}
-            data-testid={`crop-handle-${h}`}
-            x={x - 5}
-            y={y - 5}
-            width="10"
-            height="10"
-            style={{ cursor: CROP_CURSORS[h] }}
-          />
+          <g key={handle}>
+            <path class="crop-mark" d={mark(handle)} />
+            {/* What's grabbed: a square around the mark, invisible. */}
+            <rect
+              class="crop-grip"
+              data-crop-handle={handle}
+              data-testid={`crop-handle-${handle}`}
+              x={x - CROP_GRIP / 2}
+              y={y - CROP_GRIP / 2}
+              width={CROP_GRIP}
+              height={CROP_GRIP}
+              style={{ cursor: CROP_CURSORS[handle] }}
+            />
+          </g>
         );
       })}
     </svg>

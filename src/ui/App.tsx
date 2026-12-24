@@ -8,7 +8,7 @@ import { LayersPanel } from "./LayersPanel";
 import { NewCanvasDialog } from "./NewCanvasDialog";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { StatusBar } from "./StatusBar";
-import { Toolbar } from "./Toolbar";
+import { loadCropGrid, Toolbar } from "./Toolbar";
 import { useEditor } from "./use-editor";
 
 const WIDTHS_KEY = "make-a-meme.panelWidths";
@@ -27,6 +27,7 @@ function loadWidths(): { files: number; layers: number } {
 
 export function App({ editor }: { editor: Editor }) {
   useEditor(editor);
+  useEffect(() => editor.setCropGrid(loadCropGrid()), [editor]);
   const shell = useRef<HTMLDivElement>(null);
   const input = useRef<CanvasInput | null>(null);
   const widths = useRef(loadWidths());
