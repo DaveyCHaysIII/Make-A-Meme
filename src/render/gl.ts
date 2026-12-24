@@ -63,12 +63,23 @@ export function createTexture(gl: WebGL2RenderingContext, filter: number = gl.LI
   return tex;
 }
 
+let renderTargetsMade = 0;
+
+/**
+ * How many render targets have been made. Each allocation waits for the GPU (it checks for
+ * errors), so a drag should make none per frame; tests check that.
+ */
+export function renderTargetCount(): number {
+  return renderTargetsMade;
+}
+
 export function createRenderTarget(
   gl: WebGL2RenderingContext,
   width: number,
   height: number,
   internalFormat: number,
 ): RenderTarget {
+  renderTargetsMade += 1;
   const texture = createTexture(gl);
   const isFloat = internalFormat === gl.RGBA16F;
   while (gl.getError() !== gl.NO_ERROR) {

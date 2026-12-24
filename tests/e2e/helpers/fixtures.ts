@@ -73,6 +73,7 @@ export function hooks(page: Page) {
     brushColor: () => call("brushColor"),
     selectLayer: (name: string | null) => call("selectLayer", name),
     imageCounts: () => call("imageCounts"),
+    renderTargets: () => call("renderTargets"),
     checkImages: () => call("checkImages"),
     jpegSettled: () => call("jpegSettled"),
     jpegPixels: (name: string) => call("jpegPixels", name),

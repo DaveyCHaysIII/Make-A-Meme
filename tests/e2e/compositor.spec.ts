@@ -89,6 +89,31 @@ test("GPU matches CPU reference: a region past the canvas, as the crop frame tak
   expect(maxChannelDiff(gpu, cpu)).toBeLessThanOrEqual(3);
 });
 
+test("GPU matches CPU reference: small layers drawn in their own box (speed pass)", async ({ page }) => {
+  // Small layers are drawn only inside their bounding box; the rest must stay as it was.
+  // Overlapping boxes, rotation, blend modes, a layer partly and one wholly off the
+  // drawn region, and a region that starts off the canvas.
+  const { gpu, cpu } = await renderBoth(
+    page,
+    96,
+    64,
+    [
+      { image: gradient(96, 64), props: { transform: at(48, 32) } },
+      { image: rings(16), props: { transform: at(20, 20, 1, 0.7), blendMode: "multiply" } },
+      { image: rings(16), props: { transform: at(28, 24, 1.2, -0.4), blendMode: "screen", opacity: 0.7 } },
+      { image: gradient(30, 8, 90), props: { transform: at(70, 50, 1, 0.2), blendMode: "overlay" } },
+      { image: rings(12), props: { transform: at(94, 2, 1, 0.3) } },
+      { image: rings(12), props: { transform: at(300, 300) } },
+      // A big layer after the small ones: drawn over the whole target again.
+      { image: gradient(80, 60, 40), props: { transform: at(50, 30), blendMode: "multiply", opacity: 0.5 } },
+      { image: rings(10), props: { transform: at(60, 30, 0.8) } },
+    ],
+    undefined,
+    { x: -4, y: -6, width: 104, height: 72 },
+  );
+  expect(maxChannelDiff(gpu, cpu)).toBeLessThanOrEqual(3);
+});
+
 test("GPU matches CPU reference: cut-out layers (hard, feathered, inverted, hole), rotated", async ({ page }) => {
   const { gpu, cpu } = await renderBoth(page, 96, 72, [
     { image: gradient(96, 72), props: { transform: at(48, 36) } },

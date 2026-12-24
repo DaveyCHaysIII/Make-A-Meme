@@ -31,6 +31,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Alt+click (Brush)", action: "Pick a colour from the canvas" },
   { keys: "Alt+drag (Eraser)", action: "Restore erased pixels" },
   { keys: "Tab", action: "Show / hide panels" },
+  { keys: "Ctrl+Shift+F", action: "Show / hide frame timing (to check speed)" },
   { keys: "? / F1", action: "Show this list of shortcuts" },
 ];
 
@@ -81,6 +82,9 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       } else if (key === "n" && !e.shiftKey) {
         handled();
         if (!e.repeat && !isDragging()) editor.showNewCanvas(true);
+      } else if (key === "f" && e.shiftKey) {
+        handled();
+        if (!e.repeat) editor.toggleFrameTiming();
       } else if (key === "v" && !e.shiftKey) {
         handled();
         if (!e.repeat && !isDragging()) void editor.paste();
