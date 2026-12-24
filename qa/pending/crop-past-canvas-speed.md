@@ -1,4 +1,4 @@
-# QA: Dragging the crop frame past a big picture stays quick  (PR #<number>)
+# QA: Dragging the crop frame past a big picture stays quick  (PR #116)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
