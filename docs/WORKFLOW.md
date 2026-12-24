@@ -55,6 +55,11 @@ ticked too, so 1.0 ships with both builds feature-tested. That includes the Linu
 earlier releases left unticked. A step that can't be done on the owner's Linux machine (for
 example the `.deb` steps on a non-Debian distro) is waived the usual way, with its reason.
 Releases before 1.0 keep Linux QA optional.
+
+**Linux-only checklists.** A checklist the owner can't do on Windows (decided on 2026-12-24 for
+the touchpad, as there is no Windows touchpad to test on) puts all its steps under
+`## Linux (optional)` and says why at the top. It has nothing to tick on Windows, so it never
+blocks a release before 1.0, and it stays in `qa/pending/` until its Linux steps are ticked.
 The `qa-complete` check enforces it: from version 1.0 in `package.json`, it fails while any
 Linux task in `qa/done/` or `qa/pending/` is unticked, and it lists the checklists that have
 no Linux section (those from before the Linux builds). Those are covered by
