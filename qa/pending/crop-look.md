@@ -1,4 +1,4 @@
-# QA: The crop frame has its own look  (PR #<number>)
+# QA: The crop frame has its own look  (PR #113)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
