@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dragCropHandle, isCropped, moveCropRect, outputRect, viewRegion, cropFrameOf } from "../../src/model/crop";
+import { dragCropHandle, isCropped, moveCropRect, outputRect, regionStep, sameComposite, viewRegion, cropFrameOf } from "../../src/model/crop";
 import { canvasState, emptyIfNoLayers, EMPTY_DOC, insertLayer, removeLayer, resizeCanvas, withSize, type Doc, type ImageLayer } from "../../src/model/document";
 import { setCropCommand } from "../../src/commands/canvas-commands";
 import { removeLayerCommand } from "../../src/commands/layer-commands";
@@ -88,9 +88,65 @@ describe("viewRegion", () => {
     expect(viewRegion(insertLayer(doc400(), layer("off", 100, 100, 425, -12)), MAX)).toEqual(viewRegion(doc, MAX));
     doc = insertLayer(doc, layer("far", 10, 10, 5000, 5000));
     expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 600, height: 564 });
-    // The frame is always in, however far out.
+    // The frame is always in, however far out (rounded out to a step too).
     doc = { ...doc, crop: { x: -900, y: 0, width: 10, height: 10, enabled: false } };
-    expect(viewRegion(doc, MAX).x).toBe(-900);
+    expect(viewRegion(doc, MAX).x).toBe(-960);
+  });
+
+  it("grows past the canvas in steps of an eighth of the longer side", () => {
+    expect(regionStep({ width: 400, height: 300 })).toBe(64);
+    expect(regionStep({ width: 100, height: 20 })).toBe(64);
+    expect(regionStep({ width: 4148, height: 3319 })).toBe(576);
+    expect(regionStep({ width: 3000, height: 6000 })).toBe(768);
+  });
+
+  // The bug: on a 4148 × 3319 photo, every frame of dragging the frame out past the canvas
+  // gave the region a new size, so the GPU remade two photo-sized buffers on each one.
+  const photo = (): Doc => insertLayer(resizeCanvas(EMPTY_DOC, 4148, 3319), layer("p", 4148, 3319, 2074, 1659.5));
+  const sizes = (frames: Doc["crop"][]): Set<string> => {
+    const out = new Set<string>();
+    for (const crop of frames) {
+      const r = viewRegion({ ...photo(), crop }, MAX);
+      out.add(`${r.width}x${r.height}`);
+    }
+    return out;
+  };
+
+  it("keeps its size while a handle is dragged out past the canvas a pixel at a time", () => {
+    // The se corner dragged 0..1000 pixels out, one pixel per frame: 1001 frames.
+    const frames = Array.from({ length: 1001 }, (_, i) => ({ x: 0, y: 0, width: 4148 + i, height: 3319 + i, enabled: true }));
+    // Two sizes per axis at most (+576, +1152), plus the canvas: a handful of sizes, not 1001.
+    expect(sizes(frames).size).toBeLessThanOrEqual(3);
+  });
+
+  it("keeps its size while the nw handle, the w edge or the whole frame goes out past the canvas", () => {
+    const nw = Array.from({ length: 500 }, (_, i) => ({ x: -i, y: -i, width: 4148 + i, height: 3319 + i, enabled: true }));
+    expect(sizes(nw).size).toBeLessThanOrEqual(2);
+    const w = Array.from({ length: 500 }, (_, i) => ({ x: -i, y: 0, width: 4148 + i, height: 3319, enabled: true }));
+    expect(sizes(w).size).toBeLessThanOrEqual(2);
+    // A small frame moved from inside the canvas out across its right edge.
+    const move = Array.from({ length: 1200 }, (_, i) => ({ x: 3500 + i, y: 1000, width: 1000, height: 800, enabled: true }));
+    expect(sizes(move).size).toBeLessThanOrEqual(4);
+  });
+
+  it("always holds the frame, wherever it is dragged", () => {
+    for (const crop of [
+      { x: 0, y: 0, width: 4149, height: 3320, enabled: true },
+      { x: -1, y: -577, width: 10, height: 10, enabled: true },
+      { x: 4000, y: 3000, width: 1153, height: 900, enabled: false },
+    ]) {
+      const r = viewRegion({ ...photo(), crop }, MAX);
+      expect(r.x).toBeLessThanOrEqual(crop.x);
+      expect(r.y).toBeLessThanOrEqual(crop.y);
+      expect(r.x + r.width).toBeGreaterThanOrEqual(crop.x + crop.width);
+      expect(r.y + r.height).toBeGreaterThanOrEqual(crop.y + crop.height);
+      expect(r.width % 64 === 4148 % 64 || r.width === 4148).toBe(true);
+    }
+  });
+
+  it("is the canvas while the frame stays on it", () => {
+    const frames = Array.from({ length: 300 }, (_, i) => ({ x: i, y: i, width: 4148 - 2 * i, height: 3319 - 2 * i, enabled: true }));
+    expect([...sizes(frames)]).toEqual(["4148x3319"]);
   });
 
   it("fits in one texture, keeping what export takes", () => {
@@ -99,6 +155,22 @@ describe("viewRegion", () => {
     expect(r.width).toBe(200);
     expect(r.x).toBeLessThanOrEqual(300);
     expect(r.x + r.width).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe("sameComposite", () => {
+  it("is true when only the crop frame differs, so a frame drag doesn't composite again", () => {
+    const doc = doc400();
+    expect(sameComposite(doc, doc)).toBe(true);
+    expect(sameComposite({ ...doc, crop: { x: -50, y: 0, width: 500, height: 300, enabled: true } }, doc)).toBe(true);
+    expect(sameComposite(doc, null)).toBe(false);
+  });
+
+  it("is false when the layers or the canvas size change", () => {
+    const doc = doc400();
+    expect(sameComposite(insertLayer(doc, layer("b", 10, 10, 5, 5)), doc)).toBe(false);
+    expect(sameComposite({ ...doc, layers: [...doc.layers] }, doc)).toBe(false);
+    expect(sameComposite({ ...doc, width: 401 }, doc)).toBe(false);
   });
 });
 

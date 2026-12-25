@@ -14,6 +14,11 @@ export interface ScreenFrame {
   readonly output: Rect;
   /** 0..1: how much darker everything outside `output` is drawn. */
   readonly dim: number;
+  /**
+   * Changes whenever the texture's pixels change (the compositor's generation). While it
+   * stays the same, the mipmaps made for it are kept rather than made again every frame.
+   */
+  readonly version?: number;
 }
 
 /** Neutral grey shown around the document. */
@@ -58,6 +63,8 @@ void main() {
 export class ScreenRenderer {
   private readonly program: WebGLProgram;
   private readonly u: Uniforms;
+  /** The texture and version the mipmaps were last made for. */
+  private mipmapped: { texture: WebGLTexture; version: number } | null = null;
   private readonly vao: WebGLVertexArrayObject;
 
   constructor(
@@ -114,7 +121,11 @@ export class ScreenRenderer {
       gl.bindTexture(gl.TEXTURE_2D, doc.texture);
       // Zoomed out, sample from mipmaps so detail averages instead of aliasing.
       if (view.zoom * dpr < 1) {
-        gl.generateMipmap(gl.TEXTURE_2D);
+        const version = frame?.version;
+        if (version === undefined || this.mipmapped?.texture !== doc.texture || this.mipmapped.version !== version) {
+          gl.generateMipmap(gl.TEXTURE_2D);
+          this.mipmapped = version === undefined ? null : { texture: doc.texture, version };
+        }
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       } else {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);

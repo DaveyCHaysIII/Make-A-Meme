@@ -143,6 +143,12 @@ async function measure(
   };
 }
 
+/** Stops the benchmark if a crop drag didn't reach its handle, so it can't time nothing. */
+async function expectCropWidth(page: Page, ok: (width: number) => boolean, what: string): Promise<void> {
+  const crop = (await call(page, "crop")) as { width: number } | null;
+  if (!crop || !ok(crop.width)) throw new Error(`The crop frame didn't change as expected after ${what}: ${JSON.stringify(crop)}`);
+}
+
 async function canvasPoint(page: Page, x: number, y: number): Promise<[number, number]> {
   const box = (await page.getByTestId("canvas").boundingBox())!;
   const view = (await call(page, "view")) as { zoom: number; offsetX: number; offsetY: number };
@@ -262,6 +268,10 @@ async function main(): Promise<void> {
     await page.keyboard.press("Escape");
 
     await page.keyboard.press("c");
+    // Fit, then zoom out, so the frame's handles are clear of the panels (earlier steps
+    // zoomed and panned) and there is room to drag the frame out past the canvas.
+    await page.keyboard.press("Control+0");
+    await page.keyboard.press("Control+-");
     await frames(page);
     const handle = (await page.getByTestId("crop-handle-se").boundingBox())!;
     results.push(
@@ -274,7 +284,22 @@ async function main(): Promise<void> {
         if (i === 29) await page.mouse.up();
       }, idleMs),
     );
+    await expectCropWidth(page, (w) => w < W, "the handle drag");
+    // Out past the canvas, into the transparent area around it: the case that used to remake
+    // the GPU's buffers on every frame.
+    const out = (await page.getByTestId("crop-handle-se").boundingBox())!;
+    results.push(
+      await measure(page, cdp, "crop frame (dragged out past the canvas)", 30, async (i) => {
+        if (i === 0) {
+          await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);
+          await page.mouse.down();
+        }
+        await page.mouse.move(out.x + out.width / 2 + i * 12, out.y + out.height / 2 + i * 6);
+        if (i === 29) await page.mouse.up();
+      }, idleMs),
+    );
 
+    await expectCropWidth(page, (w) => w > W, "the drag out past the canvas");
     // Scissors: a closed shape on the sticker, then a point dragged (the cut-out updates live).
     await page.keyboard.press("s");
     await call(page, "selectLayer", "sticker");

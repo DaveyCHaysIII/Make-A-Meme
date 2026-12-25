@@ -97,3 +97,86 @@ test("Ctrl+Shift+F shows frame timing in the status bar while something moves, a
   await page.keyboard.press("Control+Shift+F");
   await expect(timing).toHaveCount(0);
 });
+
+/**
+ * Dragging the crop frame out past a big photo, into the transparent area around it: the
+ * screen's region used to follow the frame pixel by pixel, so every frame remade two
+ * photo-sized GPU buffers and composited the whole photo again (slow, and memory piled up
+ * in WebView2). Now the region grows in big steps and a frame drag doesn't composite.
+ */
+test.describe("the crop frame on a big photo", () => {
+  /** Drags like targetsMadeDuringDrag, counting render targets and composites after the first step. */
+  async function costOfDrag(page: Page, from: [number, number], by: [number, number]): Promise<{ targets: number; composites: number }> {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(from[0] + by[0] / 8, from[1] + by[1] / 8);
+    await drawn(page);
+    const targets = await hooks(page).renderTargets();
+    const composites = await hooks(page).composites();
+    for (let i = 2; i <= 8; i++) {
+      await page.mouse.move(from[0] + (by[0] * i) / 8, from[1] + (by[1] * i) / 8);
+      await drawn(page);
+    }
+    const cost = { targets: (await hooks(page).renderTargets()) - targets, composites: (await hooks(page).composites()) - composites };
+    await page.mouse.up();
+    await drawn(page);
+    return cost;
+  }
+
+  const handleCentre = async (page: Page, handle: string): Promise<[number, number]> => {
+    const box = (await page.getByTestId(`crop-handle-${handle}`).boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+
+  test.beforeEach(async ({ page }) => {
+    const api = hooks(page);
+    await api.newDocument(1600, 1200);
+    await api.addNoiseLayer(1600, 1200, "big");
+    await page.keyboard.press("c");
+    // Zoomed out, so there is room around the photo to drag into.
+    await page.keyboard.press("Control+-");
+    await page.keyboard.press("Control+-");
+    await drawn(page);
+  });
+
+  test("dragging a corner or an edge out past the photo neither allocates nor composites each frame", async ({ page }) => {
+    const zoom = (await hooks(page).view()).zoom;
+    // About 150 photo pixels out: within one step (200 here) of how far the region reaches.
+    const out = 150 * zoom;
+    expect(await costOfDrag(page, await handleCentre(page, "se"), [out, out])).toEqual({ targets: 0, composites: 0 });
+    expect(await costOfDrag(page, await handleCentre(page, "nw"), [-out, -out])).toEqual({ targets: 0, composites: 0 });
+    // The right edge, from about 150 out to about 190: still within that step.
+    expect(await costOfDrag(page, await handleCentre(page, "e"), [40 * zoom, 0])).toEqual({ targets: 0, composites: 0 });
+    const crop = (await hooks(page).crop())!;
+    expect(crop.x).toBeLessThan(-100);
+    expect(crop.y).toBeLessThan(-100);
+    expect(crop.x + crop.width).toBeGreaterThan(1600 + 170);
+  });
+
+  test("dragging a long way out allocates only as the region steps out, and never composites", async ({ page }) => {
+    const zoom = (await hooks(page).view()).zoom;
+    // 800 photo pixels out, 100 per frame: four steps of 200 at most, two buffers each.
+    const cost = await costOfDrag(page, await handleCentre(page, "e"), [800 * zoom, 0]);
+    expect((await hooks(page).crop())!.width).toBeGreaterThan(1600 + 600);
+    expect(cost.targets).toBeLessThanOrEqual(8);
+    expect(cost.composites).toBeLessThanOrEqual(4);
+  });
+
+  test("moving the frame inside and out past the photo doesn't composite each frame", async ({ page }) => {
+    // A smaller frame first, then drag it from the middle out across the right edge.
+    const zoom = (await hooks(page).view()).zoom;
+    await page.mouse.move(...(await handleCentre(page, "se")));
+    await page.mouse.down();
+    await page.mouse.move(...(await handleCentre(page, "se")).map((v) => v - 600 * zoom) as [number, number], { steps: 4 });
+    await page.mouse.up();
+    expect((await hooks(page).crop())!.width).toBeLessThan(1100);
+    const box = (await page.getByTestId("canvas").boundingBox())!;
+    const v = await hooks(page).view();
+    const middle: [number, number] = [box.x + v.offsetX + 500 * zoom, box.y + v.offsetY + 500 * zoom];
+    const cost = await costOfDrag(page, middle, [1200 * zoom, 0]);
+    expect(cost.composites).toBeLessThanOrEqual(4);
+    expect(cost.targets).toBeLessThanOrEqual(8);
+    const crop = (await hooks(page).crop())!;
+    expect(crop.x + crop.width).toBeGreaterThan(1600 + 300);
+  });
+});

@@ -51,6 +51,15 @@ export function sameFrame(a: CropFrame | undefined, b: CropFrame | undefined): b
   return sameRect(a, b) && a.enabled === b.enabled;
 }
 
+/**
+ * Whether `a` composites to the same pixels as `b`. The crop frame changes only what export
+ * takes and how much of the document the screen shows (viewRegion, which the screen checks
+ * on its own), so dragging the frame doesn't composite the whole picture again each frame.
+ */
+export function sameComposite(a: Doc, b: Doc | null): boolean {
+  return a === b || (!!b && a.layers === b.layers && a.width === b.width && a.height === b.height);
+}
+
 /** Whole pixels, at least 1 and at most `maxSide` per side. */
 export function clampCropSide(v: number, maxSide: number): number {
   return Number.isFinite(v) ? Math.min(maxSide, Math.max(1, Math.round(v))) : 1;
@@ -110,26 +119,32 @@ export function moveCropRect(start: Rect, dx: number, dy: number): Rect {
  * that hang off the canvas, so you can see what dragging the frame out would take (#102).
  * Kept within half the canvas's longer side around the canvas (the frame always fits), and
  * within `maxSide`, so a layer flung far away doesn't make the screen slow.
+ *
+ * Past the canvas it grows in steps of regionStep(), for the frame as for layers: the GPU
+ * remakes its buffers whenever the region's size changes, and doing that on every frame of
+ * a drag on a big photo is slow and makes memory pile up.
  */
 export function viewRegion(doc: Doc, maxSide: number): Rect {
   if (doc.width <= 0 || doc.height <= 0) return canvasRect(doc);
   const out = outputRect(doc);
   const frame = doc.crop;
-  let minX = Math.min(0, frame ? frame.x : 0);
-  let minY = Math.min(0, frame ? frame.y : 0);
-  let maxX = Math.max(doc.width, frame ? frame.x + frame.width : 0);
-  let maxY = Math.max(doc.height, frame ? frame.y + frame.height : 0);
+  const step = regionStep(doc);
+  const lo = (v: number) => Math.min(0, Math.floor(v / step) * step);
+  const hiX = (v: number) => doc.width + Math.max(0, Math.ceil((v - doc.width) / step) * step);
+  const hiY = (v: number) => doc.height + Math.max(0, Math.ceil((v - doc.height) / step) * step);
+  let minX = frame ? lo(frame.x) : 0;
+  let minY = frame ? lo(frame.y) : 0;
+  let maxX = frame ? hiX(frame.x + frame.width) : doc.width;
+  let maxY = frame ? hiY(frame.y + frame.height) : doc.height;
   const reach = Math.ceil(Math.max(doc.width, doc.height) / 2);
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     const b = layerBounds(layer.transform, layer.width, layer.height);
     if (![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) continue;
-    // In steps of REGION_STEP, so dragging a layer off the canvas doesn't make the GPU
-    // reallocate its buffers on every frame.
-    minX = Math.min(minX, Math.max(-reach, Math.floor(b.minX / REGION_STEP) * REGION_STEP));
-    minY = Math.min(minY, Math.max(-reach, Math.floor(b.minY / REGION_STEP) * REGION_STEP));
-    maxX = Math.max(maxX, Math.min(doc.width + reach, doc.width + Math.ceil((b.maxX - doc.width) / REGION_STEP) * REGION_STEP));
-    maxY = Math.max(maxY, Math.min(doc.height + reach, doc.height + Math.ceil((b.maxY - doc.height) / REGION_STEP) * REGION_STEP));
+    minX = Math.min(minX, Math.max(-reach, lo(b.minX)));
+    minY = Math.min(minY, Math.max(-reach, lo(b.minY)));
+    maxX = Math.max(maxX, Math.min(doc.width + reach, hiX(b.maxX)));
+    maxY = Math.max(maxY, Math.min(doc.height + reach, hiY(b.maxY)));
   }
   // Too big for one texture: keep the output, and as much around it as fits.
   [minX, maxX] = fitSpan(minX, maxX, out.x, out.x + out.width, maxSide);
@@ -137,8 +152,19 @@ export function viewRegion(doc: Doc, maxSide: number): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-/** Layers hanging off the canvas grow the screen's region in steps of this many pixels. */
+/** The smallest step the screen's region grows by past the canvas. */
 export const REGION_STEP = 64;
+
+/**
+ * How far past the canvas the screen's region grows at a time: an eighth of the canvas's
+ * longer side, in whole REGION_STEPs (at least one). On a 4148 × 3319 photo that is 576
+ * pixels, so dragging the frame a long way out remakes the buffers a few times, not on
+ * every frame; on a small canvas the step stays small, so little extra is drawn.
+ */
+export function regionStep(doc: Pick<Doc, "width" | "height">): number {
+  const eighth = Math.max(doc.width, doc.height) / 8;
+  return Math.max(1, Math.ceil(eighth / REGION_STEP)) * REGION_STEP;
+}
 
 /** Shrinks [lo, hi] to at most `max` long, keeping [keepLo, keepHi] inside it if that fits. */
 function fitSpan(lo: number, hi: number, keepLo: number, keepHi: number, max: number): [number, number] {

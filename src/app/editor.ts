@@ -5,7 +5,7 @@
  */
 import { History, referencedImages, type Command } from "../commands/history";
 import { newCanvasCommand, setCropCommand } from "../commands/canvas-commands";
-import { canvasRect, clampCropSide, cropFrameOf, isCropped, outputRect, sameFrame, viewRegion, type CropFrame } from "../model/crop";
+import { canvasRect, clampCropSide, cropFrameOf, isCropped, outputRect, sameComposite, sameFrame, viewRegion, type CropFrame } from "../model/crop";
 import { blankPixels, canvasLayerName, clampCanvasSide, DEFAULT_NEW_CANVAS, type NewCanvasSpec } from "../model/new-canvas";
 import {
   duplicateLayerCommand,
@@ -1076,7 +1076,7 @@ export class Editor {
       const options = { ...this.viewOptions, region };
       const ghostKey = `${options.ghost ? `${options.ghost.layerId}:${options.ghost.alpha}` : ""}|${region.x},${region.y},${region.width},${region.height}`;
       if (
-        doc !== this.composited ||
+        !sameComposite(doc, this.composited) ||
         ghostKey !== this.compositedGhost ||
         gpu.compositor.generation !== this.compositedGeneration
       ) {
@@ -1089,6 +1089,7 @@ export class Editor {
       this.renderError = "";
       gpu.screen.draw(gpu.compositor.lastResult, this._view, {
         region: gpu.compositor.lastRegion,
+        version: this.compositedGeneration,
         output: outputRect(doc),
         dim: this._tool === "crop" ? CROP_DIM : OUTSIDE_DIM,
       });
