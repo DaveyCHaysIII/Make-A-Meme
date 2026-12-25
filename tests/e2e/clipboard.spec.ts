@@ -367,3 +367,33 @@ test("Ctrl+C copies a hidden layer as it would look shown (#119)", async ({ page
   const { image } = await clipboardImage(page);
   expect(image).toEqual(solid(20, 10, [0, 255, 0, 255]));
 });
+
+test("with the clipboard's change stamp unchanged, Ctrl+V pastes the copied layer without reading the picture back", async ({ page }) => {
+  const api = await twoLayers(page);
+  // As on Windows: the clipboard reports a number that changes whenever anything is copied.
+  await api.setClipboardStamp(41);
+  await api.selectLayer("red");
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer");
+  // Make reading the clipboard fail: the layer must still paste, so nothing was read.
+  await page.evaluate(() => {
+    navigator.clipboard.read = () => Promise.reject(new Error("the clipboard was read"));
+  });
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => api.layerNames()).toEqual(["photo", "red", "red copy"]);
+  await expect(status(page)).toContainText("Pasted red");
+});
+
+test("with the clipboard's change stamp changed, Ctrl+V reads and pastes what's there", async ({ page }) => {
+  const api = await twoLayers(page);
+  await api.setClipboardStamp(41);
+  await api.selectLayer("red");
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer");
+  // Another app copies something: the stamp moves on.
+  await copyToClipboard(page, solid(40, 30, [0, 0, 255, 255]));
+  await api.setClipboardStamp(42);
+  await page.keyboard.press("Control+v");
+  await expect(status(page)).toContainText("Pasted an image");
+  expect(await api.layerNames()).toEqual(["photo", "red", "Pasted image"]);
+});

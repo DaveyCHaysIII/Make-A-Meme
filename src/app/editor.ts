@@ -35,7 +35,7 @@ import { APP_VERSION, appTitle } from "./app-info";
 import { isProjectName, PROJECT_EXTENSION } from "./project-file";
 import { buildProject, readProject, withImageIds } from "./project-io";
 import { ProjectError } from "../model/project";
-import { readClipboard, writeClipboardImage } from "../platform/clipboard";
+import { clipboardStamp, readClipboard, writeClipboardImage, type ClipboardStamp } from "../platform/clipboard";
 import { matchesSignature, signatureOf, type PictureSignature } from "./layer-clipboard";
 import { layerBounds } from "../model/transform";
 import { pickSavePath, writeSavedFile } from "../platform/save";
@@ -135,7 +135,12 @@ export class Editor {
    * The layer Ctrl+C last copied (#119), with a signature of the picture of it put on the
    * clipboard, and how many times it has been pasted since. Holds the layer's images.
    */
-  private copied: { layer: Layer; signature: PictureSignature; pastes: number } | null = null;
+  /**
+   * The layer Ctrl+C copied (#119): its picture's signature, and the clipboard's stamp just
+   * after copying where the system has one, so Ctrl+V can tell nothing replaced it without
+   * reading the picture back.
+   */
+  private copied: { layer: Layer; signature: PictureSignature; stamp: ClipboardStamp; pastes: number } | null = null;
   /** The region the screen was last composited over, kept a while after it could shrink (#115). */
   private heldRegion: { region: Rect; doc: string; until: number } | null = null;
   private shrinkTimer: ReturnType<typeof setTimeout> | null = null;
@@ -744,8 +749,22 @@ export class Editor {
    */
   async paste(): Promise<void> {
     await this.exchange("paste", async () => {
+      // The copied layer is still on the clipboard: paste it at once. Reading a big picture
+      // back from the system clipboard takes a moment, so it's skipped when the clipboard's
+      // stamp says nothing replaced it.
+      const copied = this.copied;
+      if (copied && copied.stamp !== null && !isEmpty(this.doc) && (await clipboardStamp()) === copied.stamp) {
+        this.pasteCopiedLayer();
+        return;
+      }
       const content = await readClipboard();
-      if (this.copied && this.pasteCopiedLayer(await pictureOf(content, this.copied.signature))) return;
+      if (copied && !isEmpty(this.doc)) {
+        const image = await pictureOf(content, copied.signature);
+        if (image && matchesSignature(copied.signature, image)) {
+          this.pasteCopiedLayer();
+          return;
+        }
+      }
       if (content.kind === "none") {
         this.setMessage("Nothing to paste: copy an image first");
         return;
@@ -778,8 +797,8 @@ export class Editor {
         this.setMessage("Nothing to copy: the layer is empty");
         return;
       }
-      await writeClipboardImage(pixels, () => encodeImage(pixels, "png"));
-      this.setCopied({ layer, signature: signatureOf(pixels), pastes: 0 });
+      const stamp = await writeClipboardImage(pixels, () => encodeImage(pixels, "png"));
+      this.setCopied({ layer, signature: signatureOf(pixels), stamp, pastes: 0 });
       this.setMessage(`Copied the layer (${pixels.width} × ${pixels.height}). Ctrl+V pastes it; Ctrl+Shift+C copies the meme`);
     });
   }
@@ -802,12 +821,11 @@ export class Editor {
 
   /**
    * Ctrl+V with the picture Ctrl+C put there still on the clipboard: pastes the copied layer
-   * itself, above the selected layer, 10 px further down and right each time. False if the
-   * clipboard holds something else, which is then pasted as an image as usual.
+   * itself, above the selected layer, 10 px further down and right each time.
    */
-  private pasteCopiedLayer(image: RgbaImage | null): boolean {
+  private pasteCopiedLayer(): void {
     const copied = this.copied;
-    if (!copied || !image || isEmpty(this.doc) || !matchesSignature(copied.signature, image)) return false;
+    if (!copied) return;
     copied.pastes++;
     const t = copied.layer.transform;
     const shift = 10 * copied.pastes;
@@ -823,7 +841,6 @@ export class Editor {
     this._selected = layer.id;
     this._selectedFile = null;
     this.setMessage(`Pasted ${copied.layer.name}`);
-    return true;
   }
 
   /** Swaps the copied layer, freeing images only the old one held. */

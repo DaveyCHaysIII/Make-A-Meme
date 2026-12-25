@@ -87,6 +87,7 @@ export function hooks(page: Page) {
     installFontWhileOpen: (family: string, base64: string) => call("installFontWhileOpen", family, base64),
     pickFonts: (families: string[]) => call("pickFonts", families),
     answerNextSave: (name: string | null) => call("answerNextSave", name),
+    setClipboardStamp: (stamp: number | null) => call("setClipboardStamp", stamp),
     addNoiseLayer: (w: number, h: number, name: string) => call("addNoiseLayer", w, h, name),
     timeExport: (format: "png" | "jpeg") => call("timeExport", format),
   };

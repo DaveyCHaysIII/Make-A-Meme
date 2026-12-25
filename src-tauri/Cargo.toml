@@ -21,6 +21,10 @@ fontdb = "0.24"
 arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 tauri-plugin-dialog = "2.9"
 
+[target.'cfg(windows)'.dependencies]
+# Already used by arboard; read here for the clipboard's change counter (fast Ctrl+V of a copied layer).
+clipboard-win = "5.5"
+
 [profile.release]
 codegen-units = 1
 lto = true
