@@ -74,7 +74,9 @@ test("a new canvas replaces the current one as one undo step; Ctrl+Z brings ever
   await page.getByTestId("canvas-height").fill("600");
   await page.getByTestId("canvas-filled").check();
   await page.keyboard.press("Enter");
-  expect(await api.layerNames()).toEqual(["Background"]);
+  // The unsaved work is asked about first (M8); not saving it still leaves it on Ctrl+Z.
+  await page.getByTestId("prompt-discard").click();
+  await expect.poll(() => api.layerNames()).toEqual(["Background"]);
   await expect(page.getByTestId("doc-size")).toHaveText("800 × 600");
   expect(await api.undoDepth()).toBe(depth + 1);
   await page.keyboard.press("Control+z");

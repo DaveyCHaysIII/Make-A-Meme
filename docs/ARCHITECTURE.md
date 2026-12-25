@@ -161,6 +161,22 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   dialog), and the extension picked decides PNG or JPEG; Rust writes only the path that
   dialog returned, once. Ctrl+V with only text does nothing unless a text box is being
   edited (#66).
+- Project files (M8, ADR 10). A `.meme` is a zip (`fflate`, PNGs stored uncompressed)
+  holding `project.json` and PNGs. `src/model/project.ts` turns the document into that JSON
+  and back: pure, with defaults for missing settings, unknown keys kept (`unknown` on each
+  layer and on the project) and written back, `FORMAT` and its upgrade steps, and a
+  `newer` flag. `src/app/project-file.ts` packs the zip and converts pixels: PNG keeps
+  straight alpha, so paint (premultiplied) is unpremultiplied on the way out; an Eraser mask
+  is a grey PNG. `src/app/project-io.ts` decides which images go in and reads them back;
+  text is drawn again from its words (`TextEditing.restore`). The Editor keeps the project's
+  name, its file and the document as last saved: "unsaved" compares the document by value
+  (undo makes new objects) and the Files panel by ids. `src/platform/project.ts` and Rust's
+  `project.rs` pick paths and move bytes: Rust writes only the project's own file (picked in
+  its Save dialog, or one the user opened), via a temporary file so a failed save never
+  leaves half a project. Ctrl+O in the app uses the system dialog, so an opened project's
+  path is known and Ctrl+Shift+S saves over it. Closing the window asks the Editor first
+  (`onCloseRequested`); a double-clicked `.meme` arrives as a command-line argument
+  (`bundle.fileAssociations`).
 - Text layers (`src/render/text.ts`) are drawn with Canvas 2D into an RGBA image whenever
   their text or style changes: the outline is a stroke with round joins drawn under the
   fill. The layer stores that image's id and size like an image layer does, so the
