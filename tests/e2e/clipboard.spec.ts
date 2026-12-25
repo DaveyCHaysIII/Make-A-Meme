@@ -174,10 +174,11 @@ test("while editing text, Ctrl+V pastes the clipboard's text into it", async ({ 
   expect(await api.fileNames()).toEqual([]);
 });
 
-test("Ctrl+C and Ctrl+Shift+C copy the finished meme at canvas size", async ({ page }) => {
+test("Ctrl+Shift+C, and Ctrl+C with no layer selected, copy the finished meme at canvas size", async ({ page }) => {
   const api = await twoLayers(page);
   const expected = await api.readPixels();
-  for (const keys of ["Control+c", "Control+Shift+c"]) {
+  for (const [keys, selected] of [["Control+Shift+c", "red"], ["Control+c", null]] as const) {
+    await api.selectLayer(selected);
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await page.keyboard.press(keys);
     await expect(status(page)).toContainText(`Copied the meme (${W} × ${H})`);
@@ -279,4 +280,86 @@ test("a 4K meme exports in well under a second, opaque or with transparency", as
   expect(ms(jpeg)).toBeLessThan(budget);
   expect(ms(clear)).toBeLessThan(budget);
   expect(ms(clear)).toBeLessThan(15_000);
+});
+
+test("Ctrl+C copies the selected layer: other apps get a picture of just that layer (#119)", async ({ page }) => {
+  const api = await twoLayers(page);
+  await api.selectLayer("red");
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer (40 × 30)");
+  const { image } = await clipboardImage(page);
+  expect(image).toEqual(solid(40, 30, [255, 0, 0, 255]));
+});
+
+test("Ctrl+V pastes the copied layer back as a real layer, a little further each time (#119)", async ({ page }) => {
+  const api = await twoLayers(page);
+  const id = await api.addTextLayer({ text: "top text", transform: { x: 60, y: 20, scaleX: 1, scaleY: 1, rotation: 0 } });
+  expect(id).toBeTruthy();
+  const name = (await api.layerNames()).at(-1)!;
+  await api.selectLayer(name);
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer");
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => api.layerNames()).toEqual(["photo", "red", name, `${name} copy`]);
+  await expect(status(page)).toContainText(`Pasted ${name}`);
+  expect(await api.undoLabel()).toBe("Paste layer");
+  expect(await api.selectedName()).toBe(`${name} copy`);
+  const pasted = (await api.layer(`${name} copy`))!;
+  expect(pasted.kind).toBe("text");
+  expect(pasted.transform.x).toBe(70);
+  expect(pasted.transform.y).toBe(30);
+  // Nothing went into the Files panel: it's a layer, not an image.
+  expect(await api.fileNames()).toEqual([]);
+
+  // Pasted again: above the pasted copy, 10 px further.
+  await page.keyboard.press("Control+v");
+  await expect.poll(async () => (await api.layerNames()).length).toBe(5);
+  // Both copies are "top text copy": the newest is on top, and selected.
+  expect(await api.selectedName()).toBe(`${name} copy`);
+  expect((await api.layerXs()).at(-1)).toBe(80);
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await api.layerNames()).length).toBe(4);
+  expect(await api.checkImages()).toEqual({ unreferenced: [], missing: [] });
+});
+
+test("a copied layer pastes even after it's deleted, and its images are freed once something else is copied (#119)", async ({ page }) => {
+  const api = await twoLayers(page);
+  await api.selectLayer("red");
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => api.layerNames()).toEqual(["photo"]);
+  expect(await api.checkImages()).toEqual({ unreferenced: [], missing: [] });
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => api.layerNames()).toEqual(["photo", "red copy"]);
+  expect(await api.checkImages()).toEqual({ unreferenced: [], missing: [] });
+  await api.selectLayer("photo");
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer (120 × 80)");
+  expect(await api.checkImages()).toEqual({ unreferenced: [], missing: [] });
+});
+
+test("if something else was copied since, Ctrl+V pastes that instead of the layer (#119)", async ({ page }) => {
+  const api = await twoLayers(page);
+  await api.selectLayer("red");
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer");
+  // Another app copies a picture of the same size.
+  await copyToClipboard(page, solid(40, 30, [0, 0, 255, 255]));
+  await page.keyboard.press("Control+v");
+  await expect(status(page)).toContainText("Pasted an image");
+  expect(await api.layerNames()).toEqual(["photo", "red", "Pasted image"]);
+  expect(await api.fileNames()).toEqual(["Pasted image"]);
+});
+
+test("Ctrl+C copies a hidden layer as it would look shown (#119)", async ({ page }) => {
+  const api = hooks(page);
+  await api.newDocument(W, H);
+  await api.addRawLayer(gradient(W, H), { name: "photo" });
+  await api.addRawLayer(solid(20, 10, [0, 255, 0, 255]), { name: "green", visible: false });
+  await api.selectLayer("green");
+  await page.keyboard.press("Control+c");
+  await expect(status(page)).toContainText("Copied the layer (20 × 10)");
+  const { image } = await clipboardImage(page);
+  expect(image).toEqual(solid(20, 10, [0, 255, 0, 255]));
 });

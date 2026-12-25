@@ -29,6 +29,7 @@ export type LayerProps = Partial<Pick<ImageLayer, "name" | "opacity" | "blendMod
 
 export interface LayerInfo {
   name: string;
+  kind: "image" | "text";
   visible: boolean;
   opacity: number;
   blendMode: string;
@@ -85,6 +86,8 @@ export interface TestHooks {
   readMask(cutout: Cutout, width: number, height: number): RawImage;
   /** Bottom to top. */
   layerNames(): string[];
+  /** Each layer's x position, bottom to top. */
+  layerXs(): number[];
   layer(name: string): LayerInfo | undefined;
   selectedName(): string | null;
   view(): { zoom: number; offsetX: number; offsetY: number };
@@ -200,12 +203,16 @@ export function installTestHooks(editor: Editor): void {
     layerNames() {
       return editor.doc.layers.map((l) => l.name);
     },
+    layerXs() {
+      return editor.doc.layers.map((l) => l.transform.x);
+    },
     layer(name) {
       const l = editor.doc.layers.find((x) => x.name === name);
       return (
         l && {
           ...l,
           transform: { ...l.transform },
+          kind: l.kind,
           painted: editor.images.get(l.imageId) instanceof PaintImage,
           hasMaskEdit: !!l.maskId,
         }

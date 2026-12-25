@@ -49,7 +49,7 @@ the `.exe` for Windows, or the `.AppImage` / `.deb` for Linux.
    and alignment in the tool bar. With the Move tool, drag a corner to resize the text, or a
    side to re-wrap it. Escape or a click outside finishes; double-click text to edit it again.
 8. **Paste** an image or a screenshot with **Ctrl+V**: it becomes a new layer.
-9. **Copy the finished meme** with **Ctrl+C** (or Ctrl+Shift+C) and paste it into Discord,
+9. **Copy the finished meme** with **Ctrl+Shift+C** (Ctrl+C copies just the selected layer) and paste it into Discord,
    or **save** it as PNG or JPEG with **Ctrl+S**. Both are also in the status bar.
 10. **Ctrl+Z** undoes, **Ctrl+Y** redoes. **Ctrl+0** (or **Fit** in the status bar) fits the
     canvas in the window; the mouse wheel zooms and **Space**-drag pans.

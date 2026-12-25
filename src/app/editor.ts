@@ -8,6 +8,7 @@ import { newCanvasCommand, setCropCommand } from "../commands/canvas-commands";
 import { canvasRect, clampCropSide, cropFrameOf, isCropped, outputRect, sameFrame, sameRect, viewRegion, type CropFrame } from "../model/crop";
 import { blankPixels, canvasLayerName, clampCanvasSide, DEFAULT_NEW_CANVAS, type NewCanvasSpec } from "../model/new-canvas";
 import {
+  addLayerCommand,
   duplicateLayerCommand,
   importImageCommand,
   removeLayerCommand,
@@ -30,6 +31,8 @@ import {
 } from "../model/document";
 import { pickImageFiles } from "../platform/files";
 import { readClipboard, writeClipboardImage } from "../platform/clipboard";
+import { matchesSignature, signatureOf, type PictureSignature } from "./layer-clipboard";
+import { layerBounds } from "../model/transform";
 import { pickSavePath, writeSavedFile } from "../platform/save";
 import { formatOfName } from "./export-encode";
 import { encodeImage } from "./export";
@@ -112,6 +115,11 @@ export class Editor {
   /** compositor.generation right after our last composite, to notice composites by others. */
   private compositedGeneration = -1;
   private lastDocSize = "0x0";
+  /**
+   * The layer Ctrl+C last copied (#119), with a signature of the picture of it put on the
+   * clipboard, and how many times it has been pasted since. Holds the layer's images.
+   */
+  private copied: { layer: Layer; signature: PictureSignature; pastes: number } | null = null;
   /** The region the screen was last composited over, kept a while after it could shrink (#115). */
   private heldRegion: { region: Rect; doc: string; until: number } | null = null;
   private shrinkTimer: ReturnType<typeof setTimeout> | null = null;
@@ -485,6 +493,7 @@ export class Editor {
   async paste(): Promise<void> {
     await this.exchange("paste", async () => {
       const content = await readClipboard();
+      if (this.copied && this.pasteCopiedLayer(await pictureOf(content))) return;
       if (content.kind === "none") {
         this.setMessage("Nothing to paste: copy an image first");
         return;
@@ -495,7 +504,86 @@ export class Editor {
     });
   }
 
-  /** Ctrl+C: puts the finished meme on the clipboard, at canvas size or as the crop frame takes it. */
+  /**
+   * Ctrl+C (#119): copies the selected layer, or the finished meme if no layer is selected.
+   * Ctrl+Shift+C and the Copy button always copy the meme (copyImage).
+   */
+  async copy(): Promise<void> {
+    if (this.selectedLayer) return this.copyLayer();
+    return this.copyImage();
+  }
+
+  /**
+   * Puts a picture of the selected layer on the clipboard, at the layer's own size, and keeps
+   * the layer, so Ctrl+V in Make-A-Meme pastes it back as a real layer (text stays text).
+   */
+  async copyLayer(): Promise<void> {
+    await this.exchange("copy", async () => {
+      const layer = this.selectedLayer;
+      if (!layer) return;
+      const pixels = this.layerPixels(layer);
+      if (!pixels) {
+        this.setMessage("Nothing to copy: the layer is empty");
+        return;
+      }
+      await writeClipboardImage(pixels, () => encodeImage(pixels, "png"));
+      this.setCopied({ layer, signature: signatureOf(pixels), pastes: 0 });
+      this.setMessage(`Copied the layer (${pixels.width} × ${pixels.height}). Ctrl+V pastes it; Ctrl+Shift+C copies the meme`);
+    });
+  }
+
+  /** The layer drawn on its own (shown even if hidden), over its own bounds, as it looks in the meme. */
+  private layerPixels(layer: Layer): RgbaImage | null {
+    const b = layerBounds(layer.transform, layer.width, layer.height);
+    const max = this.maxTextureSide;
+    const x = Math.floor(b.minX);
+    const y = Math.floor(b.minY);
+    const width = Math.min(max, Math.ceil(b.maxX) - x);
+    const height = Math.min(max, Math.ceil(b.maxY) - y);
+    if (width <= 0 || height <= 0) return null;
+    const alone: Doc = { ...this.doc, layers: [{ ...layer, visible: true }] };
+    const pixels = this.compositor.readPixels(alone, { region: { x, y, width, height } });
+    this.composited = null;
+    this.requestRender();
+    return pixels.width && pixels.height ? pixels : null;
+  }
+
+  /**
+   * Ctrl+V with the picture Ctrl+C put there still on the clipboard: pastes the copied layer
+   * itself, above the selected layer, 10 px further down and right each time. False if the
+   * clipboard holds something else, which is then pasted as an image as usual.
+   */
+  private pasteCopiedLayer(image: RgbaImage | null): boolean {
+    const copied = this.copied;
+    if (!copied || !image || isEmpty(this.doc) || !matchesSignature(copied.signature, image)) return false;
+    copied.pastes++;
+    const t = copied.layer.transform;
+    const shift = 10 * copied.pastes;
+    const layer: Layer = {
+      ...copied.layer,
+      id: newId("layer"),
+      name: `${copied.layer.name} copy`,
+      transform: { ...t, x: t.x + shift, y: t.y + shift },
+    };
+    const above = this._selected ? layerIndex(this.doc, this._selected) : -1;
+    this.text.end();
+    this.commit(addLayerCommand(layer, above >= 0 ? above + 1 : undefined, "Paste layer"));
+    this._selected = layer.id;
+    this._selectedFile = null;
+    this.setMessage(`Pasted ${copied.layer.name}`);
+    return true;
+  }
+
+  /** Swaps the copied layer, freeing images only the old one held. */
+  private setCopied(next: Editor["copied"]): void {
+    const old = this.copied ? referencedImages({ ...EMPTY_DOC, layers: [this.copied.layer] }) : null;
+    this.copied = next;
+    if (!old) return;
+    const held = this.imageHolders();
+    this.releaseImages([...old].filter((id) => !held.has(id)));
+  }
+
+  /** Ctrl+Shift+C: puts the finished meme on the clipboard, at canvas size or as the crop frame takes it. */
   async copyImage(): Promise<void> {
     await this.exchange("copy", async () => {
       const pixels = await this.exportPixels();
@@ -1158,6 +1246,7 @@ export class Editor {
     for (const id of this.text.heldImages()) ids.add(id);
     const stroke = this.painter.strokeImage;
     if (stroke) ids.add(stroke);
+    if (this.copied) for (const id of referencedImages({ ...EMPTY_DOC, layers: [this.copied.layer] })) ids.add(id);
     return ids;
   }
 
@@ -1180,6 +1269,8 @@ export class Editor {
     for (const id of ids) {
       // Files in the Files panel keep their pixels so they can be placed again.
       if (this.files.usesImage(id)) continue;
+      // So does a layer Ctrl+C copied, until something else is copied (#119).
+      if (this.copied && (this.copied.layer.imageId === id || this.copied.layer.maskId === id)) continue;
       this.gpu?.compositor.releaseImage(id);
       this.images.release(id);
       const thumb = this.imageThumbs.get(id);
@@ -1196,6 +1287,26 @@ function clampSettings(s: BrushSettings): BrushSettings {
     hardness: clamp(s.hardness, 0, 1),
     opacity: clamp(s.opacity, 0.01, 1),
   };
+}
+
+/**
+ * The one picture on the clipboard, as pixels, to check against a copied layer (#119). The
+ * desktop app reads pixels; the browser build only gets an encoded file, decoded here.
+ */
+async function pictureOf(content: Awaited<ReturnType<typeof readClipboard>>): Promise<RgbaImage | null> {
+  if (content.kind === "pixels") return content.image;
+  if (content.kind !== "files" || content.files.length !== 1) return null;
+  try {
+    const bitmap = await createImageBitmap(content.files[0]!, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  } catch {
+    return null; // Not an image we can read: pasted the usual way, which says why.
+  }
 }
 
 /** How long the screen keeps a larger region after it could shrink (#115). */

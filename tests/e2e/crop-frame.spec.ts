@@ -180,7 +180,7 @@ test("Copy takes the frame and says so", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.keyboard.press("c");
   await dragHandle(page, "s", [W / 2, 100]);
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+Shift+c");
   await expect(page.getByTestId("status")).toContainText("Copied the meme (400 × 100, cropped)");
 });
 

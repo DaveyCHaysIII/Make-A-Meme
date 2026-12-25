@@ -12,7 +12,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Ctrl+O", action: "Open images" },
   { keys: "Ctrl+N", action: "New blank canvas" },
   { keys: "Ctrl+V", action: "Paste an image as a layer" },
-  { keys: "Ctrl+C / Ctrl+Shift+C", action: "Copy the finished meme" },
+  { keys: "Ctrl+C", action: "Copy the selected layer (the meme if none is selected)" },
+  { keys: "Ctrl+Shift+C", action: "Copy the finished meme" },
   { keys: "Ctrl+S", action: "Save as PNG or JPEG" },
   { keys: "Ctrl+Z", action: "Undo" },
   { keys: "Ctrl+Y / Ctrl+Shift+Z", action: "Redo" },
@@ -90,7 +91,7 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
         if (!e.repeat && !isDragging()) void editor.paste();
       } else if (key === "c") {
         handled();
-        if (!e.repeat && !isDragging()) void editor.copyImage();
+        if (!e.repeat && !isDragging()) void (e.shiftKey ? editor.copyImage() : editor.copy());
       } else if (key === "s" && !e.shiftKey) {
         handled();
         if (!e.repeat && !isDragging()) void editor.save();
