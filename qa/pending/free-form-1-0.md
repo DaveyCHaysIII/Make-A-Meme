@@ -11,6 +11,7 @@ Make five different things with the app, start to finish, the way you'd really u
 - [ ] Item 3 made and its report posted on #121 → as above
 - [ ] Item 4 made and its report posted on #121 → as above
 - [ ] Item 5 made and its report posted on #121 → as above
+- [ ] At least one item is saved as a project (Ctrl+Shift+S), the app closed, and the project opened again and finished (needs M8, #124) → it reopens as you left it, and the report says how that went
 - [ ] Every "felt off" in the five reports has an outcome listed under it on #121 (fixed in a merged PR, a decision, or fine as it is) → nothing in the reports is left without an answer
 
 ## Linux (optional)

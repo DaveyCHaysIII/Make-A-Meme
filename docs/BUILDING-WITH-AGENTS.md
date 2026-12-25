@@ -106,6 +106,18 @@ unticked. The owner wants 1.0 to ship with both the Windows and the Linux build 
 and complete, so before the 1.0 release every QA checklist's Linux section is ticked too,
 including the old ones (`docs/WORKFLOW.md`). Releases before 1.0 keep it optional.
 
+### 2026-12-25: A milestone added before 1.0 from testing
+While making the app icon, the owner asked how to save the project and found there was no way:
+closing the window lost every layer. The agent had planned project files for after 1.0, but
+1.0 was already waiting on the free-form testing, and a meme editor that loses your work on
+close is a gap people find fast. So the owner chose to add **M8 Project files** (#124) before 1.0.
+Format compatibility came up first: the app is still changing, so how can a file saved now
+still open later? The owner suggested a data-oriented format like a game's WAD file: store
+each layer's settings and recreate the picture, storing pixels only where nothing else can
+rebuild them. That's ADR 10. The agent added a sample file per format version to the tests,
+so CI catches a change that breaks old projects. `docs/WORKFLOW.md` now says a gap found in
+free-form testing can become a milestone before the release if the owner decides so.
+
 ### 2026-12-25: Free-form testing before 1.0
 Every checklist was ticked on Windows, yet a day of making real things turned up three more:
 the crop frame's memory climb (#115), Ctrl+C copying the whole meme rather than the layer
