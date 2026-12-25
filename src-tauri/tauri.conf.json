@@ -42,6 +42,17 @@
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "meme"
+        ],
+        "name": "Make-A-Meme project",
+        "description": "Make-A-Meme project",
+        "role": "Editor",
+        "mimeType": "application/x-make-a-meme"
+      }
+    ]
   }
 }

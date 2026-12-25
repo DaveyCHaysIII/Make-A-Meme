@@ -6,6 +6,7 @@ import { Editor } from "./app/editor";
 import { installTestHooks } from "./app/test-hooks";
 import { App } from "./ui/App";
 import { setWindowTitle } from "./platform/window";
+import { onCloseRequested, takeLaunchFile } from "./platform/project";
 
 function boot(root: HTMLElement): void {
   void setWindowTitle(appTitle());
@@ -24,6 +25,15 @@ function boot(root: HTMLElement): void {
     if (!editor.text.fonts.listed) void editor.text.fonts.refresh();
   }, 1000);
   render(h(App, { editor }), root);
+  // Project files (M8): unsaved changes are asked about before the window closes, and a
+  // double-clicked .meme opens once the editor is up.
+  onCloseRequested(
+    () => editor.canClose(),
+    () => editor.unsavedChanges,
+  );
+  void takeLaunchFile()
+    .then((file) => file && editor.openProject(file))
+    .catch((err) => console.warn("Couldn't open the project the app was started with:", err));
 }
 
 boot(document.getElementById("app")!);

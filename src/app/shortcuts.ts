@@ -9,12 +9,13 @@ export interface Shortcut {
 
 /** Listed on the shortcut sheet (src/ui/ShortcutSheet.tsx), with the tool keys from TOOLS. */
 export const SHORTCUTS: readonly Shortcut[] = [
-  { keys: "Ctrl+O", action: "Open images" },
+  { keys: "Ctrl+O", action: "Open images or a project (.meme)" },
   { keys: "Ctrl+N", action: "New blank canvas" },
   { keys: "Ctrl+V", action: "Paste an image as a layer" },
   { keys: "Ctrl+C", action: "Copy the selected layer (the meme if none is selected)" },
   { keys: "Ctrl+Shift+C", action: "Copy the finished meme" },
   { keys: "Ctrl+S", action: "Save as PNG or JPEG" },
+  { keys: "Ctrl+Shift+S", action: "Save the project (.meme), to keep working on it later" },
   { keys: "Ctrl+Z", action: "Undo" },
   { keys: "Ctrl+Y / Ctrl+Shift+Z", action: "Redo" },
   { keys: "Ctrl+0", action: "Fit to window (also while typing)" },
@@ -56,8 +57,8 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       }
       return;
     }
-    // The New canvas dialog handles its own keys (Enter creates, Escape cancels).
-    if (editor.newCanvasOpen) return;
+    // A question on screen and the New canvas dialog handle their own keys.
+    if (editor.prompt || editor.newCanvasOpen) return;
     const ctrl = e.ctrlKey || e.metaKey;
     if (isTyping(e.target)) {
       // Fit and 100% change only the view, never the text, so they work while typing
@@ -95,6 +96,9 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       } else if (key === "s" && !e.shiftKey) {
         handled();
         if (!e.repeat && !isDragging()) void editor.save();
+      } else if (key === "s") {
+        handled();
+        if (!e.repeat && !isDragging()) void editor.saveProject();
       } else if (key === "z" && !e.shiftKey) {
         handled();
         if (!isDragging()) editor.undo();

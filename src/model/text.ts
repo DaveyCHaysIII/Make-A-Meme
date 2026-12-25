@@ -310,3 +310,15 @@ export function captionPreset(docWidth: number, docHeight: number): { style: Tex
     },
   };
 }
+
+/** A style with every value in range, from the user or from a project file (M8). */
+export function sanitizeTextStyle(style: TextStyle): TextStyle {
+  return {
+    font: (typeof style.font === "string" ? style.font.trim() : "") || DEFAULT_TEXT_STYLE.font,
+    size: clampFontSize(style.size),
+    fill: normalizeHex(typeof style.fill === "string" ? style.fill : "", DEFAULT_TEXT_STYLE.fill),
+    outline: normalizeHex(typeof style.outline === "string" ? style.outline : "", DEFAULT_TEXT_STYLE.outline),
+    outlineWidth: clampOutlineWidth(style.outlineWidth),
+    align: TEXT_ALIGNS.includes(style.align) ? style.align : DEFAULT_TEXT_STYLE.align,
+  };
+}

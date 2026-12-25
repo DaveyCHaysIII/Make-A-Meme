@@ -50,6 +50,14 @@ export function StatusBar({ editor }: { editor: Editor }) {
             <button class="link" data-testid="save-meme" title="Save as PNG or JPEG (Ctrl+S)" onClick={() => void editor.save()}>
               Save…
             </button>
+            <button
+              class="link"
+              data-testid="save-project"
+              title="Save the project as a .meme file, to keep working on it later (Ctrl+Shift+S)"
+              onClick={() => void editor.saveProject()}
+            >
+              Save project…
+            </button>
           </span>
         </>
       )}

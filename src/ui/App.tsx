@@ -6,6 +6,7 @@ import { CanvasView } from "./CanvasView";
 import { FilesPanel } from "./FilesPanel";
 import { LayersPanel } from "./LayersPanel";
 import { NewCanvasDialog } from "./NewCanvasDialog";
+import { PromptDialog } from "./PromptDialog";
 import { ShortcutSheet } from "./ShortcutSheet";
 import { StatusBar } from "./StatusBar";
 import { loadCropGrid, Toolbar } from "./Toolbar";
@@ -78,6 +79,7 @@ export function App({ editor }: { editor: Editor }) {
       <StatusBar editor={editor} />
       <NewCanvasDialog editor={editor} />
       <ShortcutSheet editor={editor} />
+      <PromptDialog editor={editor} />
     </div>
   );
 }

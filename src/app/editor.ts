@@ -29,7 +29,12 @@ import {
   type LayerId,
   type LayerPatch,
 } from "../model/document";
-import { pickImageFiles } from "../platform/files";
+import { forgetProjectPath, pathOf, pickOpenFiles, saveProjectFile, useProjectPath } from "../platform/project";
+import { setWindowTitle } from "../platform/window";
+import { APP_VERSION, appTitle } from "./app-info";
+import { isProjectName, PROJECT_EXTENSION } from "./project-file";
+import { buildProject, readProject, withImageIds } from "./project-io";
+import { ProjectError } from "../model/project";
 import { readClipboard, writeClipboardImage } from "../platform/clipboard";
 import { matchesSignature, signatureOf, type PictureSignature } from "./layer-clipboard";
 import { layerBounds } from "../model/transform";
@@ -115,6 +120,17 @@ export class Editor {
   /** compositor.generation right after our last composite, to notice composites by others. */
   private compositedGeneration = -1;
   private lastDocSize = "0x0";
+  /** The project (M8): its name, its file when known, and what was last saved or opened. */
+  private project: {
+    name: string | null;
+    path?: string;
+    savedDoc: Doc;
+    savedFiles: string;
+    unknown?: Record<string, unknown>;
+  } = { name: null, savedDoc: EMPTY_DOC, savedFiles: "" };
+  /** A question on screen (unsaved changes, a newer file), answered by one of its buttons. */
+  private _prompt: (Prompt & { answer: (value: string) => void }) | null = null;
+  private shownTitle = "";
   /**
    * The layer Ctrl+C last copied (#119), with a signature of the picture of it put on the
    * clipboard, and how many times it has been pasted since. Holds the layer's images.
@@ -306,6 +322,7 @@ export class Editor {
   }
 
   private emit(): void {
+    this.updateTitle();
     for (const l of this.listeners) l();
   }
 
@@ -371,8 +388,17 @@ export class Editor {
    * with the colour or left transparent, so it moves, stretches and paints like any image.
    * One undo step brings the old canvas back.
    */
-  createCanvas(spec: NewCanvasSpec): void {
+  async createCanvas(spec: NewCanvasSpec): Promise<void> {
     if (this.painter.active) return;
+    // A new canvas starts a new, untitled project (M8): unsaved changes are asked about first.
+    if (!(await this.confirmDiscard())) return;
+    if (this.painter.active) return;
+    if (this.project.name !== null) {
+      this.project = { ...this.project, name: null };
+      delete this.project.path;
+      delete this.project.unknown;
+      void forgetProjectPath();
+    }
     const max = this.maxImportSide;
     const width = clampCanvasSide(spec.width, max, DEFAULT_NEW_CANVAS.width);
     const height = clampCanvasSide(spec.height, max, DEFAULT_NEW_CANVAS.height);
@@ -461,7 +487,7 @@ export class Editor {
     if (this.picking) return { added: [], failed: [] };
     this.picking = true;
     try {
-      return await this.import(await pickImageFiles());
+      return await this.import(await pickOpenFiles());
     } finally {
       this.picking = false;
     }
@@ -473,6 +499,12 @@ export class Editor {
    * file is placed, and only if the canvas is empty.
    */
   async import(files: readonly (File | PastedPixels)[], place?: { at?: { x: number; y: number } }): Promise<ImportResult> {
+    // A project among them is opened instead (M8); images with it are left out.
+    const project = files.find((f): f is File => f instanceof File && isProjectName(f.name));
+    if (project) {
+      await this.openProject(project);
+      return { added: [], failed: [] };
+    }
     if (files.length === 0) return { added: [], failed: [] };
     this._message = "";
     const result = await importToLibrary(files, this.files, this.images, this.maxImportSide, () => this.emit());
@@ -481,6 +513,226 @@ export class Editor {
     else if (isEmpty(this.doc) && result.added[0]) this.placeFiles([result.added[0]]);
     this.emit();
     return result;
+  }
+
+  // ---- projects (M8) ----------------------------------------------------------------
+
+  /** The project's name ("icon"), or null before it's saved or opened. */
+  get projectName(): string | null {
+    return this.project.name;
+  }
+
+  /** Whether anything changed since the project was last saved or opened. */
+  get unsavedChanges(): boolean {
+    // Undo makes new objects for what it puts back, so the document is compared by value
+    // (cheap: unchanged layers are the same objects).
+    return !sameValue(this.displayDoc, this.project.savedDoc) || this.filesKey() !== this.project.savedFiles || this.text.editing;
+  }
+
+  /** The question on screen, if any. */
+  get prompt(): Prompt | null {
+    return this._prompt;
+  }
+
+  /** Answers the question on screen with one of its buttons' values. */
+  answerPrompt(value: string): void {
+    const p = this._prompt;
+    if (!p) return;
+    this._prompt = null;
+    this.emit();
+    p.answer(value);
+  }
+
+  /** Shows a question and waits for its answer (a button's value, or "cancel" for Escape). */
+  ask(prompt: Prompt): Promise<string> {
+    this._prompt?.answer("cancel");
+    return new Promise((resolve) => {
+      this._prompt = { ...prompt, answer: resolve };
+      this.emit();
+    });
+  }
+
+  /**
+   * Ctrl+Shift+S: saves the project as a `.meme` file. The first time it asks where; after
+   * that it saves over the project's file. Resolves to whether it was saved.
+   */
+  async saveProject(): Promise<boolean> {
+    if (this.painter.active) return false;
+    this.text.end();
+    let saved = false;
+    await this.exchange("save the project", async () => {
+      if (isEmpty(this.doc) && this.files.list.length === 0) {
+        this.setMessage("Nothing to save yet: open an image first");
+        return;
+      }
+      const doc = this.doc;
+      const files = this.files.list;
+      const data = await buildProject({
+        doc,
+        files,
+        app: `Make-A-Meme ${APP_VERSION}`,
+        ...(this.project.unknown ? { unknown: this.project.unknown } : {}),
+        image: (id) => this.images.get(id),
+        sync: (id) => this.compositor.syncTiles(id),
+      });
+      const name = this.project.name ?? "meme";
+      const written = await saveProjectFile(data, `${name}${PROJECT_EXTENSION}`, this.project.path);
+      if (!written) return;
+      const fileName = written.split(/[\\/]/).pop() ?? written;
+      this.project = {
+        ...this.project,
+        name: fileName.replace(/\.meme$/i, ""),
+        path: written,
+        savedDoc: doc,
+        savedFiles: this.filesKeyOf(files),
+      };
+      saved = true;
+      this.setMessage(`Saved the project ${fileName}`);
+    });
+    return saved;
+  }
+
+  /**
+   * Opens a `.meme` project, replacing the document, the Files panel and the undo history.
+   * Asks first if there are unsaved changes. A file that can't be read changes nothing.
+   */
+  async openProject(file: File): Promise<boolean> {
+    if (this.painter.active) return false;
+    if (!(await this.confirmDiscard())) return false;
+    let opened = false;
+    await this.exchange("open the project", async () => {
+      let read: Awaited<ReturnType<typeof readProject>>;
+      try {
+        read = await readProject(new Uint8Array(await file.arrayBuffer()));
+      } catch (err) {
+        this.setMessage(`Couldn't open ${file.name}: ${err instanceof ProjectError || err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
+      if (read.project.newer) {
+        const answer = await this.ask({
+          title: "Made by a newer Make-A-Meme",
+          message: `${file.name} was saved by a newer version of Make-A-Meme. Some of it may not show, and saving it here keeps what this version can't show. Update Make-A-Meme to see all of it.`,
+          buttons: [
+            { label: "Open anyway", value: "open" },
+            { label: "Cancel", value: "cancel" },
+          ],
+        });
+        if (answer !== "open") {
+          for (const src of read.sources.values()) if (src instanceof ImageBitmap) src.close();
+          return;
+        }
+      }
+      await this.loadProject(read, file);
+      opened = true;
+    });
+    return opened;
+  }
+
+  /** Before the window closes: asks about unsaved changes. Resolves to whether it may close. */
+  async canClose(): Promise<boolean> {
+    return this.confirmDiscard();
+  }
+
+  /**
+   * With unsaved changes, asks whether to save them first. Resolves to true to go on (saved,
+   * or the user chose not to), false to stop (cancelled, or the save didn't happen).
+   */
+  private async confirmDiscard(): Promise<boolean> {
+    if (!this.unsavedChanges) return true;
+    const answer = await this.ask({
+      title: "Save the project first?",
+      message: `${this.project.name ?? "This meme"} has changes that aren't saved. If you don't save them, its layers are lost.`,
+      buttons: [
+        { label: "Save", value: "save", primary: true },
+        { label: "Don't save", value: "discard" },
+        { label: "Cancel", value: "cancel" },
+      ],
+    });
+    if (answer === "save") return this.saveProject();
+    return answer === "discard";
+  }
+
+  private async loadProject(read: Awaited<ReturnType<typeof readProject>>, file: File): Promise<void> {
+    const { project, sources, missing } = read;
+    this.text.end();
+    this.text.cancelPending();
+    this.scissors.cancel();
+    const before = this.imageHolders();
+    // Images into the store, by their names in the zip.
+    const ids = new Map<string, ImageId>();
+    for (const [n, src] of sources) ids.set(n, this.images.add(src));
+    const layerBySize = new Map<string, { width: number; height: number }>();
+    for (const l of project.doc.layers) if (l.kind === "image") layerBySize.set(l.imageId, l);
+    for (const n of missing) {
+      const size = layerBySize.get(n);
+      // A missing picture shows as an empty layer of its size; a missing mask is dropped.
+      if (size) ids.set(n, this.images.add({ width: size.width, height: size.height, data: new Uint8Array(size.width * size.height * 4) }));
+    }
+    // A mask of the wrong size can't be drawn: dropped.
+    let layers = withImageIds(project.doc.layers, ids).map((l) => {
+      if (l.kind !== "image" || !l.maskId) return l;
+      const m = this.images.get(l.maskId);
+      if (m && m.width === l.width && m.height === l.height) return l;
+      const { maskId: _dropped, ...rest } = l;
+      return rest;
+    });
+    // Text is drawn again from its words and style.
+    layers = await Promise.all(layers.map((l) => (isTextLayer(l) ? this.text.restore(l) : l)));
+    const doc: Doc = { ...project.doc, layers };
+    // The Files panel, with the file ids layers refer to.
+    for (const f of this.files.clear()) if (f.thumbUrl) URL.revokeObjectURL(f.thumbUrl);
+    for (const f of project.files) {
+      const imageId = ids.get(f.image);
+      const src = imageId ? this.images.get(imageId) : undefined;
+      if (!imageId || !src) continue;
+      const entry = { id: f.id, name: f.name, imageId, width: src.width, height: src.height };
+      this.files.insert(entry, this.files.list.length);
+      if (typeof ImageBitmap !== "undefined" && src instanceof ImageBitmap) {
+        makeThumbnail(src)
+          .then((url) => (this.files.setThumb(entry.id, url) ? this.emit() : URL.revokeObjectURL(url)))
+          .catch(() => {});
+      }
+    }
+    this._preview = null;
+    this._selected = null;
+    this._selectedFile = null;
+    this.history.reset(doc);
+    // Free what only the old project held, and anything read that isn't used (a mask that
+    // didn't fit its layer).
+    const now = this.imageHolders();
+    this.releaseImages([...before, ...ids.values()].filter((id) => !now.has(id)));
+    const name = file.name.replace(/\.meme$/i, "");
+    const path = pathOf(file);
+    const canSaveBack = path ? await useProjectPath(path) : false;
+    if (!canSaveBack) await forgetProjectPath();
+    this.project = {
+      name,
+      ...(canSaveBack ? { path } : {}),
+      savedDoc: doc,
+      savedFiles: this.filesKey(),
+      ...(project.unknown ? { unknown: project.unknown } : {}),
+    };
+    this.lastDocSize = "";
+    this.setMessage(missing.length ? `Opened ${name}, but ${missing.length} picture${missing.length === 1 ? " is" : "s are"} missing from the file: ${missing.join(", ")}` : `Opened ${name}`);
+    this.requestRender();
+  }
+
+  private filesKey(): string {
+    return this.filesKeyOf(this.files.list);
+  }
+
+  private filesKeyOf(files: readonly FileEntry[]): string {
+    return files.map((f) => f.id).join("|");
+  }
+
+  /** The window title: the project's name, with • for unsaved changes. */
+  private updateTitle(): void {
+    const base = appTitle();
+    const name = this.project.name;
+    const title = name || this.unsavedChanges ? `${this.unsavedChanges ? "• " : ""}${name ?? "Untitled"} - ${base}` : base;
+    if (title === this.shownTitle) return;
+    this.shownTitle = title;
+    void setWindowTitle(title);
   }
 
   // ---- clipboard and saving ----------------------------------------------------------
@@ -1312,6 +1564,24 @@ async function pictureOf(content: Awaited<ReturnType<typeof readClipboard>>, siz
   } catch {
     return null; // Not an image we can read: pasted the usual way, which says why.
   }
+}
+
+/** Whether two plain values (documents) are equal, by identity first. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/** A question for the user, with its buttons (M8). */
+export interface Prompt {
+  readonly title: string;
+  readonly message: string;
+  readonly buttons: readonly { readonly label: string; readonly value: string; readonly primary?: boolean }[];
 }
 
 /** How long the screen keeps a larger region after it could shrink (#115). */
