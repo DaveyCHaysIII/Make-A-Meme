@@ -493,7 +493,7 @@ export class Editor {
   async paste(): Promise<void> {
     await this.exchange("paste", async () => {
       const content = await readClipboard();
-      if (this.copied && this.pasteCopiedLayer(await pictureOf(content))) return;
+      if (this.copied && this.pasteCopiedLayer(await pictureOf(content, this.copied.signature))) return;
       if (content.kind === "none") {
         this.setMessage("Nothing to paste: copy an image first");
         return;
@@ -1293,11 +1293,16 @@ function clampSettings(s: BrushSettings): BrushSettings {
  * The one picture on the clipboard, as pixels, to check against a copied layer (#119). The
  * desktop app reads pixels; the browser build only gets an encoded file, decoded here.
  */
-async function pictureOf(content: Awaited<ReturnType<typeof readClipboard>>): Promise<RgbaImage | null> {
+async function pictureOf(content: Awaited<ReturnType<typeof readClipboard>>, size: { width: number; height: number }): Promise<RgbaImage | null> {
   if (content.kind === "pixels") return content.image;
   if (content.kind !== "files" || content.files.length !== 1) return null;
   try {
     const bitmap = await createImageBitmap(content.files[0]!, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    // Another size can't be the copied layer: skip reading its pixels back (a big one takes a while).
+    if (bitmap.width !== size.width || bitmap.height !== size.height) {
+      bitmap.close();
+      return null;
+    }
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;

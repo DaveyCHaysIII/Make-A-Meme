@@ -181,6 +181,10 @@ test("Ctrl+Shift+C, and Ctrl+C with no layer selected, copy the finished meme at
     await api.selectLayer(selected);
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await page.keyboard.press(keys);
+    // The status still says so from the last round: wait for the picture itself.
+    await expect
+      .poll(() => page.evaluate(async () => (await navigator.clipboard.read()).some((i) => i.types.some((t) => t.startsWith("image/")))))
+      .toBe(true);
     await expect(status(page)).toContainText(`Copied the meme (${W} × ${H})`);
     const { type, image } = await clipboardImage(page);
     expect(type).toBe("image/png");
