@@ -1,4 +1,4 @@
-# QA: Ctrl+C copies the selected layer  (PR #<number>)
+# QA: Ctrl+C copies the selected layer  (PR #120)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
