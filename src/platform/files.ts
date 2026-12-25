@@ -2,11 +2,11 @@
  * Opening image files. Uses a file input, which works both in a browser and in the
  * Tauri WebView2 window, so no native code is needed yet.
  */
-export function pickImageFiles(): Promise<File[]> {
+export function pickImageFiles(accept = "image/*"): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/*";
+    input.accept = accept;
     input.multiple = true;
     input.dataset.testid = "file-input";
     input.style.display = "none";

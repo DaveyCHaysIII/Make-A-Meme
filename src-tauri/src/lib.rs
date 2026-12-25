@@ -3,6 +3,7 @@
 //! decoding and encoding happens in the webview.
 
 mod clipboard;
+mod project;
 mod save;
 
 use std::collections::HashSet;
@@ -13,6 +14,7 @@ use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use clipboard::SystemClipboard;
+use project::{LaunchFile, ProjectTarget};
 use save::SaveTarget;
 
 /// Event sent to the webview when files are dropped on the window from the desktop.
@@ -160,6 +162,97 @@ async fn write_saved_file(app: tauri::AppHandle, request: tauri::ipc::Request<'_
     .map_err(|e| e.to_string())?
 }
 
+/// Shows the Save project dialog and makes the path picked the project's file, which
+/// `write_project_file` then writes. Returns that path (with `.meme` added), or None if cancelled.
+#[tauri::command]
+async fn pick_project_path(app: tauri::AppHandle, default_name: String) -> Result<Option<String>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Save the project")
+        .set_file_name(default_name)
+        .add_filter("Make-A-Meme project", &[project::EXTENSION])
+        .blocking_save_file();
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let picked = picked.into_path().map_err(|e| e.to_string())?;
+    let path = project::with_project_extension(&picked);
+    if path != picked && path.exists() {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let replace = app
+            .dialog()
+            .message(format!("{name} already exists. Do you want to replace it?"))
+            .title("Save the project")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom("Replace".into(), "Cancel".into()))
+            .blocking_show();
+        if !replace {
+            return Ok(None);
+        }
+    }
+    *app.state::<ProjectTarget>().0.lock().map_err(|e| e.to_string())? = Some(path.clone());
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Makes a project the user opened (and so may be read: see `DroppedFiles`) the project's
+/// file, so saving writes back to it.
+#[tauri::command]
+fn use_project_path(path: PathBuf, app: tauri::AppHandle) -> Result<(), String> {
+    let allowed = app.state::<DroppedFiles>().0.lock().map_err(|e| e.to_string())?.contains(&path);
+    if !allowed || !project::is_project(&path) {
+        return Err(format!("{} wasn't opened as a project", path.display()));
+    }
+    *app.state::<ProjectTarget>().0.lock().map_err(|e| e.to_string())? = Some(path);
+    Ok(())
+}
+
+/// Forgets the project's file (a new, unsaved project), so the next save asks where.
+#[tauri::command]
+fn forget_project_path(app: tauri::AppHandle) -> Result<(), String> {
+    *app.state::<ProjectTarget>().0.lock().map_err(|e| e.to_string())? = None;
+    Ok(())
+}
+
+/// Writes the page's packed project over the project's file. Returns the path written.
+#[tauri::command]
+async fn write_project_file(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let bytes = body_bytes(&request)?;
+    let path = app.state::<ProjectTarget>().0.lock().map_err(|e| e.to_string())?.clone().ok_or("The project has no file yet")?;
+    tauri::async_runtime::spawn_blocking(move || project::write_project(&path, &bytes).map(|_| path.to_string_lossy().into_owned()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Shows the Open dialog for images and projects. The paths picked become readable like
+/// dropped files (`read_dropped_file`).
+#[tauri::command]
+async fn pick_open_paths(app: tauri::AppHandle) -> Result<Vec<PathBuf>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Open images or a project")
+        .add_filter("Images and projects", &["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", project::EXTENSION])
+        .add_filter("Make-A-Meme project", &[project::EXTENSION])
+        .add_filter("All files", &["*"])
+        .blocking_pick_files()
+        .unwrap_or_default();
+    let paths: Vec<PathBuf> = picked.into_iter().filter_map(|p| p.into_path().ok()).collect();
+    app.state::<DroppedFiles>().0.lock().map_err(|e| e.to_string())?.extend(paths.iter().cloned());
+    Ok(paths)
+}
+
+/// The project the app was opened with (a double-clicked `.meme`), once. It becomes readable
+/// like a dropped file.
+#[tauri::command]
+fn take_launch_file(app: tauri::AppHandle) -> Result<Option<PathBuf>, String> {
+    let path = app.state::<LaunchFile>().0.lock().map_err(|e| e.to_string())?.take();
+    if let Some(p) = &path {
+        app.state::<DroppedFiles>().0.lock().map_err(|e| e.to_string())?.insert(p.clone());
+    }
+    Ok(path)
+}
+
 /// The fonts found by the last `list_fonts`, so `read_font` can hand one to the page. Only
 /// fonts in this list can be read.
 #[derive(Default)]
@@ -238,6 +331,8 @@ pub fn run() {
         .manage(InstalledFonts::default())
         .manage(SystemClipboard::default())
         .manage(SaveTarget::default())
+        .manage(ProjectTarget::default())
+        .manage(LaunchFile(Mutex::new(project::launch_project(std::env::args()))))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             read_dropped_file,
@@ -247,7 +342,13 @@ pub fn run() {
             read_clipboard_files,
             write_clipboard_image,
             pick_save_path,
-            write_saved_file
+            write_saved_file,
+            pick_project_path,
+            use_project_path,
+            forget_project_path,
+            write_project_file,
+            pick_open_paths,
+            take_launch_file
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event {
