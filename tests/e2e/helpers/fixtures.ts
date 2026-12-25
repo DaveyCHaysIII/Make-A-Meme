@@ -61,6 +61,7 @@ export function hooks(page: Page) {
     readOutput: () => call("readOutput"),
     readMask: (cutout: Cutout, w: number, h: number) => call("readMask", cutout, w, h),
     layerNames: () => call("layerNames"),
+    layerXs: () => call("layerXs"),
     layer: (name: string) => call("layer", name),
     selectedName: () => call("selectedName"),
     view: () => call("view"),
