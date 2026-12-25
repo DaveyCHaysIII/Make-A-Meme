@@ -17,6 +17,11 @@ export function pathOf(file: File): string | undefined {
   return paths.get(file);
 }
 
+/** Records where a file the desktop app read came from (a native drop). */
+export function rememberPath(file: File, path: string): void {
+  paths.set(file, path);
+}
+
 function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }

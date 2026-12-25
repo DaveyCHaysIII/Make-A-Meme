@@ -549,3 +549,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--muted); border-radius: 3px; font
 .new-canvas .note { margin: 0 0 14px; font-size: 12px; }
 .new-canvas footer { display: flex; justify-content: flex-end; gap: 8px; }
 .text-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* A question on top of everything, the New canvas dialog included (M8). */
+.prompt-backdrop { z-index: 60; }
+.prompt p { margin: 0 0 14px; line-height: 1.4; }
+.prompt footer { display: flex; justify-content: flex-end; gap: 8px; }

@@ -12,6 +12,7 @@
  * place this runs) wry passes GTK widget coordinates through unscaled, which are CSS
  * pixels, so dividing by devicePixelRatio would be wrong on a scaled display.
  */
+import { rememberPath } from "./project";
 
 export interface NativeDropHandlers {
   /** A desktop drag is over the window at (x, y), in CSS pixels from the window's top-left. */
@@ -86,7 +87,9 @@ export function onNativeFileDrop(handlers: NativeDropHandlers): () => void {
                 // Raw bytes arrive as an ArrayBuffer, or, where Tauri falls back to its JSON
                 // message channel (seen on Linux), as an array of numbers.
                 const bytes = await invoke<ArrayBuffer | number[]>("read_dropped_file", { path });
-                return new File([bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes)], name);
+                const file = new File([bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes)], name);
+                rememberPath(file, path);
+                return file;
               } catch (err) {
                 console.warn(`Couldn't read dropped file ${path}:`, err);
                 return new File([], name);

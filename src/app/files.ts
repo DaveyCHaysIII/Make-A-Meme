@@ -48,7 +48,14 @@ export class FileLibrary {
     return file;
   }
 
-  /** Puts a removed file back at `index` (undo). */
+  /** Empties the panel (opening a project), returning what it held. */
+  clear(): FileEntry[] {
+    const old = this.entries;
+    this.entries = [];
+    return old;
+  }
+
+    /** Puts a removed file back at `index` (undo). */
   insert(file: FileEntry, index: number): void {
     if (this.get(file.id)) return;
     const i = Math.max(0, Math.min(index, this.entries.length));

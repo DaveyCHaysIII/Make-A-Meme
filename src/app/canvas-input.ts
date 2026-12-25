@@ -4,6 +4,7 @@
  */
 import { onNativeFileDrop } from "../platform/drop";
 import { isImageName } from "./import";
+import { isProjectName } from "./project-file";
 import { panBy, pinchFactor, screenToDoc, WHEEL_GESTURE_MS, wheelFactor, wheelSource, type WheelSource } from "../render/view";
 import { MoveTool, type HandleId } from "../tools/move-tool";
 import { CropTool } from "../tools/crop-tool";
@@ -322,7 +323,7 @@ export function attachCanvasInput(
     return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
   };
   const stopNativeDrop = onNativeFileDrop({
-    wants: isImageName,
+    wants: (name) => isImageName(name) || isProjectName(name),
     over: (x, y) => onDragFiles(inArea(x, y)),
     leave: () => onDragFiles(false),
     drop: (files, x, y) => {

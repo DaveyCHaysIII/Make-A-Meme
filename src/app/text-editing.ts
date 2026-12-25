@@ -245,6 +245,24 @@ export class TextEditing {
     return layer.id;
   }
 
+  /**
+   * A text layer read from a project file (M8), drawn from its words and style once its font
+   * has loaded (a missing font uses the fallback, as when editing). Not committed: the
+   * caller puts it in the document. Text too large for this GPU keeps its words, drawn empty.
+   */
+  async restore(layer: TextLayer): Promise<TextLayer> {
+    await this.fonts.load(layer.style.font, layer.text);
+    try {
+      const { layout, imageId } = this.render(layer.text, layer.style, layer.boxWidth, layer.maxWidth);
+      this.previews.delete(imageId);
+      return { ...layer, imageId, width: layout.width, height: layout.height };
+    } catch (err) {
+      if (!(err instanceof TextTooLarge)) throw err;
+      const imageId = this.editor.images.add({ width: 1, height: 1, data: new Uint8Array(4) });
+      return { ...layer, imageId };
+    }
+  }
+
   /** Edits an existing text layer on the canvas. */
   edit(id: LayerId): boolean {
     const layer = findLayer(this.editor.doc, id);
