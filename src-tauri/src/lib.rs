@@ -232,7 +232,7 @@ async fn pick_open_paths(app: tauri::AppHandle) -> Result<Vec<PathBuf>, String> 
         .dialog()
         .file()
         .set_title("Open images or a project")
-        .add_filter("Images and projects", &["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", project::EXTENSION])
+        .add_filter("Images and projects", &["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "ico", project::EXTENSION])
         .add_filter("Make-A-Meme project", &[project::EXTENSION])
         .add_filter("All files", &["*"])
         .blocking_pick_files()

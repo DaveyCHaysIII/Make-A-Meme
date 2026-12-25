@@ -234,3 +234,23 @@ test("the version 1 sample project opens and looks as it always has", async ({ p
   await openProject(page, { name: "sample-v1.meme", mimeType: "application/zip", buffer });
   expect(await toPng(page, await hooks(page).readOutput())).toMatchSnapshot("sample-v1.png", { maxDiffPixelRatio: 0.03 });
 });
+
+test("an Eraser mask that doesn't fit its layer is dropped, and its pixels freed", async ({ page }) => {
+  const api = hooks(page);
+  const project = {
+    format: 1,
+    canvas: { width: 40, height: 30 },
+    layers: [{ kind: "image", name: "odd", image: "images/1.png", mask: "masks/1.png", width: 20, height: 10, transform: at(20, 15) }],
+  };
+  const buffer = Buffer.from(
+    zipSync({
+      "project.json": strToU8(JSON.stringify(project)),
+      "images/1.png": await toPng(page, gradient(20, 10)),
+      "masks/1.png": await toPng(page, gradient(7, 7)),
+    }),
+  );
+  await openProject(page, { name: "odd.meme", mimeType: "application/zip", buffer });
+  expect(await api.layerNames()).toEqual(["odd"]);
+  // The after-each leak check fails if the mask's pixels are still held.
+  expect((await api.checkImages()).unreferenced).toEqual([]);
+});

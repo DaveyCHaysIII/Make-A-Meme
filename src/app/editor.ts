@@ -697,9 +697,10 @@ export class Editor {
     this._selected = null;
     this._selectedFile = null;
     this.history.reset(doc);
-    // Free what only the old project held.
+    // Free what only the old project held, and anything read that isn't used (a mask that
+    // didn't fit its layer).
     const now = this.imageHolders();
-    this.releaseImages([...before].filter((id) => !now.has(id)));
+    this.releaseImages([...before, ...ids.values()].filter((id) => !now.has(id)));
     const name = file.name.replace(/\.meme$/i, "");
     const path = pathOf(file);
     const canSaveBack = path ? await useProjectPath(path) : false;
