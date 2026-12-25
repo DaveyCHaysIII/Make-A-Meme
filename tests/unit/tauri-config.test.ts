@@ -13,3 +13,28 @@ describe("Tauri window config", () => {
     expect(main.every((w) => w.dragDropEnabled === false)).toBe(true);
   });
 });
+
+/**
+ * The desktop app's Content Security Policy must let the page reach Tauri's IPC protocol.
+ * When it doesn't, Tauri quietly falls back to a JSON channel that sends every byte as text,
+ * and copying, pasting and opening big pictures crawls or hangs (#129).
+ */
+describe("Tauri security config", () => {
+  const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as { app: { security: { csp: string } } };
+  const csp = conf.app.security.csp;
+  const directive = (name: string) =>
+    csp
+      .split(";")
+      .map((d) => d.trim().split(/\s+/))
+      .find(([n]) => n === name)
+      ?.slice(1) ?? [];
+
+  it("lets the page reach Tauri's IPC protocol on every platform", () => {
+    expect(directive("connect-src")).toEqual(expect.arrayContaining(["ipc:", "http://ipc.localhost"]));
+  });
+
+  it("still allows nothing else from outside", () => {
+    expect(directive("default-src")).toEqual(["'self'"]);
+    expect(directive("connect-src").filter((s) => !["'self'", "ipc:", "http://ipc.localhost"].includes(s))).toEqual([]);
+  });
+});

@@ -160,7 +160,11 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   go through the same import as dropped files. Save asks Rust for a path (the system Save
   dialog), and the extension picked decides PNG or JPEG; Rust writes only the path that
   dialog returned, once. Ctrl+V with only text does nothing unless a text box is being
-  edited (#66).
+  edited (#66). The CSP's `connect-src` must allow `ipc:` and `http://ipc.localhost`:
+  without them Tauri silently falls back to a JSON channel that sends every byte as text,
+  15 to 35 times slower for a big picture (#129; a unit test checks it). On Windows, Ctrl+V
+  of a layer Ctrl+C copied checks the clipboard's sequence number first and, if nothing
+  replaced it, pastes the layer without reading the picture back.
 - Project files (M8, ADR 10). A `.meme` is a zip (`fflate`, PNGs stored uncompressed)
   holding `project.json` and PNGs. `src/model/project.ts` turns the document into that JSON
   and back: pure, with defaults for missing settings, unknown keys kept (`unknown` on each

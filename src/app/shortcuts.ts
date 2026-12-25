@@ -57,8 +57,17 @@ export function attachShortcuts(editor: Editor, isDragging: () => boolean): () =
       }
       return;
     }
-    // A question on screen and the New canvas dialog handle their own keys.
-    if (editor.prompt || editor.newCanvasOpen) return;
+    // A question on screen takes only Escape (Cancel), wherever focus is: after a file dialog
+    // closes, focus can be back on the page rather than on the question's buttons.
+    if (editor.prompt) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        editor.answerPrompt("cancel");
+      }
+      return;
+    }
+    // The New canvas dialog handles its own keys.
+    if (editor.newCanvasOpen) return;
     const ctrl = e.ctrlKey || e.metaKey;
     if (isTyping(e.target)) {
       // Fit and 100% change only the view, never the text, so they work while typing

@@ -160,12 +160,17 @@ test("opening a project with unsaved changes asks first", async ({ page }) => {
   await api.addRawLayer(gradient(40, 30), { name: "saved" });
   const file = await asUpload(await saveProject(page, "other.meme"));
   await api.addRawLayer(gradient(20, 20), { name: "unsaved" });
-  await openWithDialog(page, [file]);
+  // Opened by dropping it: the same question as Ctrl+O. (Two file dialogs in quick succession,
+  // after a download, sometimes never reach Playwright in the browser build; the desktop app
+  // uses the system dialog. Ctrl+O on a project is covered by the tests above and below.)
+  await dropFiles(page, "viewport", [file]);
   await expect(page.getByTestId("prompt")).toBeVisible();
+  // Focus away from the question's buttons: Escape still cancels it.
+  await page.mouse.click(5, 5);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("prompt")).toBeHidden();
   expect(await api.layerNames()).toEqual(["saved", "unsaved"]);
-  await openWithDialog(page, [file]);
+  await dropFiles(page, "viewport", [file]);
   await page.getByTestId("prompt-discard").click();
   await expect.poll(() => api.layerNames()).toEqual(["saved"]);
 });
