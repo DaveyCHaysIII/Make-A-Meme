@@ -77,6 +77,14 @@ Before opening a PR, all of these must pass: lint, typecheck, test, e2e, clippy.
   `docs/adr/` for lasting choices, the milestone issue for feature details. Process changes
   also get an entry in `docs/BUILDING-WITH-AGENTS.md`.
 - One milestone per PR. Link the milestone issue in the PR description.
+- **Plan, build and review are separate conversations** (docs/WORKFLOW.md, "Plan, build, review").
+  They hand over through `docs/plans/<issue>-<name>.md` (copy `docs/plans/TEMPLATE.md`), never
+  through chat. Milestones, rendering, file format and Rust changes, bugs of unknown cause and
+  second attempts at a fix need a plan.
+  - **Planning:** write no feature code. Mark each thing the plan relies on verified or assumed.
+  - **Building:** write the read-back and check the assumptions before any code. If the plan
+    turns out wrong in a big way, stop and tell the owner; don't work around it.
+  - **Reviewing:** read the plan and its build log first, and question the plan as well as the code.
 - **After every second milestone merges, write a code tour for the owner** (`docs/tours/` plus
   a `qa/pending/code-review-*.md` checklist) before the next release. See docs/WORKFLOW.md,
   "Owner code review".
