@@ -136,9 +136,13 @@ pointer/keyboard ─▶ tool ─▶ command ─▶ history.apply() ─▶ new Do
   JPEG-ify still being made. Copy and Save share this (`Editor.exportPixels`). It renders the
   canvas, or the crop frame when it's on (`outputRect`, #102), which may reach past the
   canvas: the composite takes a `region`, and layers carry on outside the canvas.
-- The screen composites a region too (`viewRegion`): the canvas, the crop frame and the layers
-  that hang off the canvas, kept within half the canvas's longer side around it. When every
-  layer is on the canvas that is just the canvas, so the cost is the same as before.
+- The screen composites a region too (`viewRegion`): the canvas and the layers that hang off
+  it, kept within half the canvas's longer side around it, or further where the crop frame
+  reaches over a layer. The frame itself doesn't grow the region: past the canvas and the
+  layers everything is transparent, which the screen draws outside the region anyway. So
+  dragging the frame out into empty space keeps the GPU's buffers, and since only the frame
+  changes the composite is drawn again, not made again. When every layer is on the canvas
+  the region is just the canvas, so the cost is the same as before.
 - **Speed (M7 speed pass).** A frame's budget at 60 fps is 16.7 ms, and on a 4K canvas the
   GPU's memory traffic is what fills it. So nothing during a drag may wait for the GPU:
   no allocations (each checks for errors, a round trip), no reading pixels back. A small

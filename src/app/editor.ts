@@ -1076,7 +1076,7 @@ export class Editor {
       const options = { ...this.viewOptions, region };
       const ghostKey = `${options.ghost ? `${options.ghost.layerId}:${options.ghost.alpha}` : ""}|${region.x},${region.y},${region.width},${region.height}`;
       if (
-        doc !== this.composited ||
+        !samePicture(doc, this.composited) ||
         ghostKey !== this.compositedGhost ||
         gpu.compositor.generation !== this.compositedGeneration
       ) {
@@ -1153,6 +1153,15 @@ export class Editor {
       this.imageThumbs.delete(id);
     }
   }
+}
+
+/**
+ * True when `a` and `b` composite to the same pixels: they differ at most in the crop frame,
+ * which the composite doesn't use (the region it covers is compared separately). So
+ * dragging the frame draws the composite it has again instead of making it anew.
+ */
+function samePicture(a: Doc, b: Doc | null): boolean {
+  return !!b && (a === b || (a.layers === b.layers && a.width === b.width && a.height === b.height));
 }
 
 function clampSettings(s: BrushSettings): BrushSettings {

@@ -106,35 +106,63 @@ export function moveCropRect(start: Rect, dx: number, dy: number): Rect {
 }
 
 /**
- * The part of the document the screen composites: the canvas, the frame, and the layers
- * that hang off the canvas, so you can see what dragging the frame out would take (#102).
- * Kept within half the canvas's longer side around the canvas (the frame always fits), and
- * within `maxSide`, so a layer flung far away doesn't make the screen slow.
+ * The part of the document the screen composites: the canvas and the layers that hang off
+ * it, so you can see what dragging the frame out would take (#102). Kept within half the
+ * canvas's longer side around the canvas, and within `maxSide`, so a layer flung far away
+ * doesn't make the screen slow.
+ *
+ * The frame itself doesn't grow the region: past the canvas and the layers the picture is
+ * transparent, and the screen draws what lies outside the region as transparent anyway.
+ * It only lets in more of a layer it reaches over, beyond the half-side limit. So dragging
+ * the frame out over empty space keeps the region, and the GPU keeps its buffers: growing
+ * it with the frame made two canvas-sized buffers per frame of the drag, which on a large
+ * photo slowed the drag right down and ran the GPU process out of memory.
  */
 export function viewRegion(doc: Doc, maxSide: number): Rect {
   if (doc.width <= 0 || doc.height <= 0) return canvasRect(doc);
   const out = outputRect(doc);
   const frame = doc.crop;
-  let minX = Math.min(0, frame ? frame.x : 0);
-  let minY = Math.min(0, frame ? frame.y : 0);
-  let maxX = Math.max(doc.width, frame ? frame.x + frame.width : 0);
-  let maxY = Math.max(doc.height, frame ? frame.y + frame.height : 0);
   const reach = Math.ceil(Math.max(doc.width, doc.height) / 2);
+  // How far out a layer may grow the region: half the longer side, or as far as the frame
+  // reaches (rounded out to REGION_STEP, so a frame drag changes it only now and then).
+  const limMinX = Math.min(-reach, frame ? Math.floor(frame.x / REGION_STEP) * REGION_STEP : 0);
+  const limMinY = Math.min(-reach, frame ? Math.floor(frame.y / REGION_STEP) * REGION_STEP : 0);
+  const limMaxX = Math.max(doc.width + reach, frame ? doc.width + Math.ceil((frame.x + frame.width - doc.width) / REGION_STEP) * REGION_STEP : 0);
+  const limMaxY = Math.max(doc.height + reach, frame ? doc.height + Math.ceil((frame.y + frame.height - doc.height) / REGION_STEP) * REGION_STEP : 0);
+  let minX = 0;
+  let minY = 0;
+  let maxX = doc.width;
+  let maxY = doc.height;
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     const b = layerBounds(layer.transform, layer.width, layer.height);
     if (![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) continue;
-    // In steps of REGION_STEP, so dragging a layer off the canvas doesn't make the GPU
-    // reallocate its buffers on every frame.
-    minX = Math.min(minX, Math.max(-reach, Math.floor(b.minX / REGION_STEP) * REGION_STEP));
-    minY = Math.min(minY, Math.max(-reach, Math.floor(b.minY / REGION_STEP) * REGION_STEP));
-    maxX = Math.max(maxX, Math.min(doc.width + reach, doc.width + Math.ceil((b.maxX - doc.width) / REGION_STEP) * REGION_STEP));
-    maxY = Math.max(maxY, Math.min(doc.height + reach, doc.height + Math.ceil((b.maxY - doc.height) / REGION_STEP) * REGION_STEP));
+    // Nothing of it can show: it mustn't make the buffers bigger.
+    if (b.maxX <= limMinX || b.minX >= limMaxX || b.maxY <= limMinY || b.minY >= limMaxY) continue;
+    // In steps of REGION_STEP, so dragging a layer off the canvas (or the frame over one
+    // that is far out) doesn't make the GPU reallocate its buffers on every frame.
+    minX = Math.min(minX, Math.max(limMinX, Math.floor(b.minX / REGION_STEP) * REGION_STEP));
+    minY = Math.min(minY, Math.max(limMinY, Math.floor(b.minY / REGION_STEP) * REGION_STEP));
+    maxX = Math.max(maxX, Math.min(limMaxX, doc.width + Math.ceil((b.maxX - doc.width) / REGION_STEP) * REGION_STEP));
+    maxY = Math.max(maxY, Math.min(limMaxY, doc.height + Math.ceil((b.maxY - doc.height) / REGION_STEP) * REGION_STEP));
   }
-  // Too big for one texture: keep the output, and as much around it as fits.
-  [minX, maxX] = fitSpan(minX, maxX, out.x, out.x + out.width, maxSide);
-  [minY, maxY] = fitSpan(minY, maxY, out.y, out.y + out.height, maxSide);
+  // Too big for one texture: keep the part of the output that has something in it, and as
+  // much around it as fits.
+  // If the output lies wholly over empty space (on either axis), keep the canvas instead.
+  const ox = overlap(minX, maxX, out.x, out.x + out.width);
+  const oy = overlap(minY, maxY, out.y, out.y + out.height);
+  const keepX: [number, number] = ox && oy ? ox : [0, doc.width];
+  const keepY: [number, number] = ox && oy ? oy : [0, doc.height];
+  [minX, maxX] = fitSpan(minX, maxX, keepX[0], keepX[1], maxSide);
+  [minY, maxY] = fitSpan(minY, maxY, keepY[0], keepY[1], maxSide);
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/** Where [lo, hi] and [a, b] overlap, or null if they don't. */
+function overlap(lo: number, hi: number, a: number, b: number): [number, number] | null {
+  const s = Math.max(lo, a);
+  const e = Math.min(hi, b);
+  return s < e ? [s, e] : null;
 }
 
 /** Layers hanging off the canvas grow the screen's region in steps of this many pixels. */

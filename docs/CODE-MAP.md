@@ -105,7 +105,8 @@ text was last drawn into, so to the rest of the app it is just another picture.
 (`Doc.crop`) that only decides what Copy and Save take (`outputRect`). It can reach past the
 canvas, and it never changes a layer (ADR 9). `dragCropHandle` is the handle math, and
 `viewRegion` works out how much of the document the screen draws, so layers hanging off the
-canvas show too.
+canvas show too. It doesn't grow with the frame over empty space, so a frame drag allocates
+nothing.
 
 **Tests to read alongside:** `tests/unit/transform.test.ts`, `tests/unit/cutout.test.ts`, `tests/unit/text.test.ts` and `tests/unit/crop.test.ts`
 show each function with small examples.

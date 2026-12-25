@@ -74,6 +74,8 @@ export interface TestHooks {
   imageCounts(): { created: number; live: number };
   /** How many GPU render targets have been made so far (each one waits for the GPU). */
   renderTargets(): number;
+  /** How many composites have been made so far (the screen's, export's and the tests'). */
+  composites(): number;
   /**
    * The composited document; with `preview`, the preview document (a drag in progress).
    * Never includes view-only aids such as the Scissors ghost unless `ghost` is passed.
@@ -175,6 +177,9 @@ export function installTestHooks(editor: Editor): void {
     },
     renderTargets() {
       return renderTargetCount();
+    },
+    composites() {
+      return editor.compositor.generation;
     },
     crop() {
       const c = editor.doc.crop;

@@ -80,17 +80,51 @@ describe("viewRegion", () => {
     expect(viewRegion(doc400(), MAX)).toEqual({ x: 0, y: 0, width: 400, height: 300 });
   });
 
-  it("takes in the frame and layers hanging off, up to half the longer side around the canvas", () => {
+  it("takes in layers hanging off, up to half the longer side around the canvas", () => {
     // Spans x 370..470 and y -60..40: rounded out to 64-pixel steps past the canvas.
     let doc = insertLayer(doc400(), layer("off", 100, 100, 420, -10));
     expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 464 + 64, height: 364 });
     // A little further doesn't change it, so the GPU keeps its buffers.
     expect(viewRegion(insertLayer(doc400(), layer("off", 100, 100, 425, -12)), MAX)).toEqual(viewRegion(doc, MAX));
+    // Half past the limit: in up to the limit.
+    expect(viewRegion(insertLayer(doc400(), layer("half", 400, 10, 700, 150)), MAX)).toEqual({ x: 0, y: 0, width: 600, height: 300 });
+    // Wholly past it, nothing of it can show, so it doesn't grow the region at all.
     doc = insertLayer(doc, layer("far", 10, 10, 5000, 5000));
-    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 600, height: 564 });
-    // The frame is always in, however far out.
-    doc = { ...doc, crop: { x: -900, y: 0, width: 10, height: 10, enabled: false } };
-    expect(viewRegion(doc, MAX).x).toBe(-900);
+    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 528, height: 364 });
+  });
+
+  it("doesn't grow with a frame dragged out over empty space (no GPU buffers per drag frame)", () => {
+    // The bug: on a 4148 × 3319 photo every pixel of a drag past the canvas made the region,
+    // and so two canvas-sized GPU buffers, anew.
+    const photo = insertLayer(resizeCanvas(EMPTY_DOC, 4148, 3319), layer("photo", 4148, 3319, 2074, 1659.5));
+    const canvas = { x: 0, y: 0, width: 4148, height: 3319 };
+    const start = { ...canvas, enabled: true };
+    const seen = new Set<string>();
+    for (let i = 0; i <= 3000; i += 7) {
+      for (const handle of ["se", "nw", "e", "n"] as const) {
+        const sign = handle === "nw" || handle === "n" ? -1 : 1;
+        const rect = dragCropHandle(start, handle, [4148 / 2 + sign * (2074 + i), 3319 / 2 + sign * (1659.5 + i)], false, MAX);
+        seen.add(JSON.stringify(viewRegion({ ...photo, crop: { ...rect, enabled: true } }, MAX)));
+      }
+      // Moving the whole frame out, and a frame turned off.
+      seen.add(JSON.stringify(viewRegion({ ...photo, crop: { ...moveCropRect(start, i, -i), enabled: true } }, MAX)));
+      seen.add(JSON.stringify(viewRegion({ ...photo, crop: { ...moveCropRect(start, -i, i), enabled: false } }, MAX)));
+    }
+    expect([...seen]).toEqual([JSON.stringify(canvas)]);
+  });
+
+  it("lets in a far-out layer the frame reaches over, in steps", () => {
+    const doc = insertLayer(doc400(), layer("far", 100, 100, 950, 150)); // x 900..1000
+    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: 0, width: 400, height: 300 });
+    const at = (right: number) => viewRegion({ ...doc, crop: { x: 0, y: 0, width: right, height: 300, enabled: true } }, MAX);
+    // The frame reaches to 930: the layer shows up to the next step past it.
+    expect(at(930)).toEqual({ x: 0, y: 0, width: 400 + 576, height: 300 });
+    // A few pixels more stays in the same step.
+    expect(at(950)).toEqual(at(930));
+    expect(at(970)).toEqual(at(930));
+    expect(at(980).width).toBe(1040);
+    // Past the layer, the frame takes no more.
+    expect(at(2000).width).toBe(1040);
   });
 
   it("fits in one texture, keeping what export takes", () => {
@@ -99,6 +133,14 @@ describe("viewRegion", () => {
     expect(r.width).toBe(200);
     expect(r.x).toBeLessThanOrEqual(300);
     expect(r.x + r.width).toBeGreaterThanOrEqual(400);
+  });
+
+  it("keeps the canvas when the frame is wholly over empty space and the region must shrink", () => {
+    const doc = { ...insertLayer(doc400(), layer("off", 100, 100, 520, 150)), crop: { x: -2000, y: 0, width: 50, height: 300, enabled: true } };
+    expect(viewRegion(doc, 450)).toEqual({ x: 0, y: 0, width: 450, height: 300 });
+    // Over the canvas's columns but far above it: still the canvas that is kept.
+    const above = { ...doc, crop: { x: 380, y: -3000, width: 20, height: 50, enabled: true } };
+    expect(viewRegion(above, 450)).toEqual({ x: 0, y: 0, width: 450, height: 300 });
   });
 });
 
