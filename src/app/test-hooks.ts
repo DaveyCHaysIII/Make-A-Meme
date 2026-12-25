@@ -15,6 +15,7 @@ import { PaintImage } from "../render/paint-image";
 import { newId } from "./images";
 import { addBrowserFont, addBrowserFontFile } from "../platform/fonts";
 import { answerNextSave } from "../platform/save";
+import { setBrowserClipboardStamp } from "../platform/clipboard";
 import { encodeImage } from "./export";
 import type { ExportFormat } from "./export-encode";
 
@@ -128,6 +129,8 @@ export interface TestHooks {
   fontReads(): number;
   /** Browser build: the name the next Save "dialog" picks, or null to cancel it. */
   answerNextSave(name: string | null): void;
+  /** Browser build: the clipboard's change stamp, as Windows reports it; null for none. */
+  setClipboardStamp(stamp: number | null): void;
   /** Adds a layer of random pixels made in the page (big images are too slow to send). */
   addNoiseLayer(width: number, height: number, name: string): string;
   /** Times reading the canvas back and encoding it, as Copy and Save do. */
@@ -287,6 +290,9 @@ export function installTestHooks(editor: Editor): void {
     },
     fontReads() {
       return editor.text.fonts.reads;
+    },
+    setClipboardStamp(stamp) {
+      setBrowserClipboardStamp(stamp);
     },
     answerNextSave(name) {
       answerNextSave(name);

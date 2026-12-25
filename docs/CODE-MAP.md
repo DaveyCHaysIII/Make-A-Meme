@@ -107,7 +107,11 @@ canvas, and it never changes a layer (ADR 9). `dragCropHandle` is the handle mat
 `viewRegion` works out how much of the document the screen draws, so layers hanging off the
 canvas show too.
 
-**Tests to read alongside:** `tests/unit/transform.test.ts`, `tests/unit/cutout.test.ts`, `tests/unit/text.test.ts` and `tests/unit/crop.test.ts`
+**[`project.ts`](../src/model/project.ts)** is the `.meme` project format (M8, ADR 10): the
+document written out as `project.json` and read back, with defaults for missing settings,
+unknown settings kept, and a format number with upgrade steps.
+
+**Tests to read alongside:** `tests/unit/transform.test.ts`, `tests/unit/cutout.test.ts`, `tests/unit/text.test.ts`, `tests/unit/crop.test.ts` and `tests/unit/project.test.ts`
 show each function with small examples.
 
 ### 2. `src/commands/`: undo and redo
@@ -239,6 +243,11 @@ The rest of the folder:
 - [`import.ts`](../src/app/import.ts), [`images.ts`](../src/app/images.ts) and
   [`files.ts`](../src/app/files.ts): decoding opened files, the pixel store, and the Files
   panel's list.
+- [`project-file.ts`](../src/app/project-file.ts) and [`project-io.ts`](../src/app/project-io.ts):
+  the `.meme` zip and its PNGs (M8). The Editor's "projects" section saves, opens and tracks
+  unsaved changes.
+- [`layer-clipboard.ts`](../src/app/layer-clipboard.ts): how Ctrl+V knows the clipboard
+  still holds the layer Ctrl+C copied (#119).
 - [`app-info.ts`](../src/app/app-info.ts): the version in the title and status bar.
 - [`test-hooks.ts`](../src/app/test-hooks.ts): a small API on `window` that Playwright uses
   to set up documents and read pixels. Not used by the app itself.
@@ -290,14 +299,18 @@ This is where TypeScript drives WebGL. The flow is followable even if the shader
 
 - [`src/platform/`](../src/platform/) is the only code allowed to talk to Tauri: the window
   title, the file picker (a plain `<input type="file">`, so it works in a browser too),
-  the clipboard ([`clipboard.ts`](../src/platform/clipboard.ts)) and saving
-  ([`save.ts`](../src/platform/save.ts)), each with a browser version. Keeping this layer thin is what lets Playwright test the whole app without
+  the clipboard ([`clipboard.ts`](../src/platform/clipboard.ts)), saving
+  ([`save.ts`](../src/platform/save.ts)) and project files
+  ([`project.ts`](../src/platform/project.ts): the Open dialog, saving over the project,
+  the close request), each with a browser version. Keeping this layer thin is what lets Playwright test the whole app without
   Tauri.
 - [`src-tauri/src/`](../src-tauri/src/): a little Rust that starts the app window, reads
   files dropped on Linux, lists the installed fonts (`list_fonts`, on a background
   thread; see docs/adr/0006), reads and writes the clipboard
   ([`clipboard.rs`](../src-tauri/src/clipboard.rs), with `arboard`) and shows the Save
-  dialog and writes the file ([`save.rs`](../src-tauri/src/save.rs)). No image processing:
+  dialog and writes the file ([`save.rs`](../src-tauri/src/save.rs)), and does the same for
+  projects ([`project.rs`](../src-tauri/src/project.rs)), writing only the project's own
+  file. No image processing:
   the page encodes the file ([`export-encode.ts`](../src/app/export-encode.ts)).
 
 ## Two walk-throughs
