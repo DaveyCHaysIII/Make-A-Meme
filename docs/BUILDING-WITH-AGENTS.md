@@ -8,9 +8,9 @@ is how that works, and how the process has changed as we found its gaps.
 
 | | Agent | Owner |
 |---|---|---|
-| Plan | Drafts milestone issues from `docs/SPEC.md` | Sets priorities, makes product calls |
+| Plan | Drafts milestone issues from `docs/SPEC.md`; investigates and writes the plan (`docs/plans/`) | Sets priorities, makes product calls, approves the plan |
 | Build | Writes code, tests, docs and the QA checklist on a `feat/*` branch | — |
-| Check | Lint, types, unit and browser tests, `/code-review` and its fixes | Hand QA on Windows (and Linux, optional) |
+| Check | Lint, types, unit and browser tests, `/code-review` in a separate conversation, and its fixes | Hand QA on Windows (and Linux, optional) |
 | Ship | Opens PRs to `dev`, release PRs when asked | Merges, reads a code tour every second milestone |
 
 The rules the agents follow are in [`CLAUDE.md`](../CLAUDE.md); the full process is in
@@ -139,3 +139,29 @@ review, linked to its M7 issue. The owner merges them in any order, and the agen
 any conflicts. Before starting, the agent asked the owner every open question at once
 (touchpad, blank canvas, the text cap, pinning) and wrote the answers into the issues and
 the SPEC.
+
+### 2026-12-25: Plan, build and review in separate conversations
+Most of the app was built in one conversation, two weeks long and close to its context limit. The
+owner suspected that was behind some recent problems, so the crop memory bug (#115), which had
+taken that conversation two fixes (#116, #117), was replayed: three fresh conversations got the old
+code and only the bug report. **The result was mixed.**
+- Two found a simpler fix that passed the check #116 fails (dragging the frame back and forth over the
+  canvas edge). The third wrote nearly the same fix as #116 and failed the same way, so that mistake
+  doesn't need a long conversation.
+- The two simpler fixes still reallocated when a *layer* went back and forth over the edge, which #117
+  handles.
+- None of the three reported the situation it had missed, and neither did their `/code-review`.
+- One noticed that the benchmark's crop step (#106) had never moved the frame: its handle was
+  under a side panel.
+
+The slow copy and paste (#129) wasn't caused by the long conversation either: the setting behind it
+dates from the first scaffold. So the common cause was situations and assumptions nobody listed or
+checked, more than the length of the conversation. Separate conversations are still worth trying, because
+they force what matters into the repo, but the plan's lists are the part aimed at these bugs.
+
+Now each feature or hard bug has a Plan, a Build and a Review conversation
+(`docs/WORKFLOW.md`). The owner uses a similar process at work and named its weak spot: a good
+plan can still be misunderstood by Build, or turn out wrong once building starts, and Review can lack
+context. So the plan separates what was verified from what was assumed, Build reads the plan back and
+checks the assumptions before writing code, a wrong plan goes back to Plan instead of being worked
+around, and Review gets the log of what changed and why.

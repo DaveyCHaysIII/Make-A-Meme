@@ -162,25 +162,82 @@ project understands it. Agents write most of it, and that's the reason to keep r
 - **dev**: require a PR; required checks `qa-attached`, `Lint, typecheck, unit tests`,
   `Playwright (golden images)`, `Rust (clippy)`, `Windows build`, `Linux build`; no force pushes or deletion.
 
-## Agentic loop for a milestone
+## Plan, build, review
 
-1. The milestone issue holds the acceptance criteria.
-2. An agent branches `feat/<milestone>` from `dev`, implements, and adds tests and the QA file.
-3. The agent runs all checks locally and drives the browser build with Playwright, attaching
-   screenshots to the PR.
-4. The agent opens the PR to `dev` and runs `/code-review`, then fixes the findings. The PR's
-   "Code review" section lists the findings and what happened to each. **The owner doesn't
-   merge a feature PR whose Code review section is empty.**
-5. The owner reviews and merges. CI publishes the dev build for QA.
-6. **The agent closes the milestone issue** (and any issue the PR fixes) right after the merge.
-   `Closes #N` in a PR only works when it merges into the default branch (`main`), and
-   feature PRs merge into `dev`, so GitHub won't do it.
+Each feature or hard bug goes through three phases, **each in its own conversation**. They hand
+over through one file, `docs/plans/<issue>-<name>.md` (copy [`plans/TEMPLATE.md`](plans/TEMPLATE.md)),
+not through chat. The issue says what is wanted; the plan says how.
+
+| Phase | Reads | Ends with |
+|---|---|---|
+| **Plan** | The issue, the docs, the code | An approved plan, no feature code |
+| **Build** | The issue, the plan, the code it names | A PR to `dev`, with the plan's build log filled in |
+| **Review** | The issue, the plan with its build log, the diff | Findings on the PR |
+
+**When a plan is needed:** a milestone, a change to rendering, the file format or the Rust side, a
+bug whose cause isn't known, or a second attempt at a fix that didn't hold. Anything smaller goes
+straight to Build. Build stops and asks for a plan if it turns out not to be small.
+
+### Plan
+
+1. Branch `feat/<name>` from `dev`. Investigate: read, reproduce, measure. Throwaway code is fine
+   for finding things out, but it isn't committed.
+2. Write the plan. Mark everything it depends on as **verified** (and how) or **assumed** (and how
+   to check). Commit it as the branch's first commit and push, so the owner can read it on GitHub.
+3. Settle every open question with the owner and write the answers into the plan.
+4. When the owner approves, set the status to Approved and push that. **Leave this conversation open until the PR merges**, so it can answer Build.
+
+### Build
+
+1. Start a new conversation on the same branch. **Before any code**, write the read-back in the
+   build log: the plan in its own words, the result of checking each assumption, and anything unclear.
+   A misunderstanding is cheapest to fix here.
+2. Follow the steps. Add tests, including for each of the plan's situations, and the QA file.
+3. When the code doesn't match the plan:
+   - **Small** (a different function, an extra step): carry on, and note it in the build log.
+   - **Big** (a verified fact is wrong, the approach doesn't work, or what the user sees would
+     change): **stop.** Write what was found in the build log and tell the owner. The Plan
+     conversation revises the plan, the owner approves it again, and Build continues. Don't
+     work around a wrong plan.
+4. A question for Plan goes through the owner. **The answer is written into the plan**, not only
+   given in chat, because Review needs it too.
+5. Run all checks and drive the browser build with Playwright, attaching screenshots to the PR.
+   Move anything that stays true into `ARCHITECTURE.md` or an ADR, set the plan's status to Built,
+   and open the PR to `dev`.
+
+### Review
+
+1. Start a new conversation. Read the issue, the plan and its build log, then run `/code-review`
+   on the PR.
+2. Answer three questions as well: does the code do what the plan says? Is every change from the
+   plan explained? **Is the plan itself right**, and which situations did it miss?
+3. If something looks wrong but may be deliberate, and the plan doesn't say, report it as "not
+   explained". That's a gap in the plan, to be filled in there.
+4. Build fixes the findings and lists each with its outcome in the PR's "Code review" section.
+   **The owner doesn't merge a feature PR whose Code review section is empty.** A change that
+   skipped Plan still gets its review; the PR description takes the plan's place.
+
+### After the merge
+
+1. CI publishes the dev build for QA.
+2. **The agent closes the issue** right after the merge. `Closes #N` in a PR only works when it
+   merges into the default branch (`main`), and feature PRs merge into `dev`, so GitHub won't
+   do it.
+3. The plan stays in `docs/plans/` as a record. Where it disagrees with the code or
+   `ARCHITECTURE.md`, they win.
+
+### When a conversation fills up
+
+If a phase outgrows its conversation, write a handoff in the plan first (current state, what's
+been ruled out, the next step), commit it, and continue in a new one. The test: could a new
+conversation carry on from the issue, the plan and the code alone?
 
 ## Decisions
 
 A decision made in conversation (what to build or not, how a feature should work, a process
 change) is written down before the work it affects starts: as an ADR in `docs/adr/` for
-lasting technical or product choices, and in the milestone issue for details of one feature.
+lasting technical or product choices, in the milestone issue for what one feature should do, and in
+its plan for how it is built.
 Chat sessions are temporary; the repository is the record.
 
 Process changes also get an entry in the changelog in
