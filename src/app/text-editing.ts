@@ -26,17 +26,14 @@ import {
 import {
   anchoredTransform,
   captionPreset,
-  clampFontSize,
-  clampOutlineWidth,
   DEFAULT_TEXT_STYLE,
   formatCount,
   keepInsideX,
   MAX_TEXT_LENGTH,
-  normalizeHex,
   textLayerName,
   textImageFits,
+  sanitizeTextStyle,
   textMargin,
-  TEXT_ALIGNS,
   type TextLayout,
   type TextStyle,
 } from "../model/text";
@@ -674,12 +671,5 @@ function sameContent(a: TextLayer, b: TextLayer): boolean {
 }
 
 function sanitize(style: TextStyle): TextStyle {
-  return {
-    font: style.font.trim() || DEFAULT_TEXT_STYLE.font,
-    size: clampFontSize(style.size),
-    fill: normalizeHex(style.fill, DEFAULT_TEXT_STYLE.fill),
-    outline: normalizeHex(style.outline, DEFAULT_TEXT_STYLE.outline),
-    outlineWidth: clampOutlineWidth(style.outlineWidth),
-    align: TEXT_ALIGNS.includes(style.align) ? style.align : DEFAULT_TEXT_STYLE.align,
-  };
+  return sanitizeTextStyle(style);
 }

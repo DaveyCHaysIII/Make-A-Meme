@@ -24,6 +24,8 @@ interface LayerBase {
   readonly opacity: number;
   readonly blendMode: BlendMode;
   readonly transform: Transform;
+  /** Settings from a project file of a newer app version, kept so saving writes them back (ADR 10). */
+  readonly unknown?: Readonly<Record<string, unknown>>;
 }
 
 export interface ImageLayer extends LayerBase {
