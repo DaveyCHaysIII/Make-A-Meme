@@ -1,4 +1,4 @@
-# QA: The app icon  (PR #<number>)
+# QA: The app icon  (PR #123)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
