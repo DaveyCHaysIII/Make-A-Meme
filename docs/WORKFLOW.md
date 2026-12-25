@@ -66,6 +66,13 @@ no Linux section (those from before the Linux builds). Those are covered by
 `qa/pending/linux-backfill-1-0.md`, which checks on Linux only what no later Linux checklist
 already does: steps that later checks use all the time, such as opening files, aren't repeated.
 
+**Free-form testing before 1.0.** Decided by the owner on 2026-12-25: using the app for real
+found things no checklist did (#115, #119). So before 1.0 the owner makes five different items
+with the app, start to finish, and posts a short report on each to issue #121. Every
+"felt off" in a report gets an outcome there: a fix, a decision, or "fine as it is".
+`qa/pending/free-form-1-0.md` has a box per item, so `qa-complete` blocks the release until all
+five are ticked. The agent never ticks them; the owner does when the reports are posted.
+
 **Automated checks always block.** Optional means only the manual QA. The Linux build is a
 required CI check like the Windows one, and a release is published only when both
 installers build.
