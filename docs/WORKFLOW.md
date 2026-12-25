@@ -66,12 +66,19 @@ no Linux section (those from before the Linux builds). Those are covered by
 `qa/pending/linux-backfill-1-0.md`, which checks on Linux only what no later Linux checklist
 already does: steps that later checks use all the time, such as opening files, aren't repeated.
 
-**Free-form testing before 1.0.** Decided by the owner on 2026-12-25: using the app for real
-found things no checklist did (#115, #119). So before 1.0 the owner makes five different items
+**Free-form testing before 1.0** (exploratory testing, or "dogfooding": the owner using the app
+for real work). Decided by the owner on 2026-12-25: using the app for real found things no
+checklist did (#115, #119), and a missing feature (project files, #124). So before 1.0 the owner makes five different items
 with the app, start to finish, and posts a short report on each to issue #121. Every
 "felt off" in a report gets an outcome there: a fix, a decision, or "fine as it is".
 `qa/pending/free-form-1-0.md` has a box per item, so `qa-complete` blocks the release until all
 five are ticked. The agent never ticks them; the owner does when the reports are posted.
+
+**A gap found in free-form testing can become a milestone before the release.** If the
+testing finds something missing that's big enough to need its own milestone, the owner decides
+whether it goes into this release or the next. If it goes in, it's planned like any milestone:
+an issue, an ADR for lasting choices, one PR, a QA file, and a code tour if it's the second since
+the last one. The free-form testing then covers it too. Project files (M8, #124) were the first.
 
 **Automated checks always block.** Optional means only the manual QA. The Linux build is a
 required CI check like the Windows one, and a release is published only when both
