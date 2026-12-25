@@ -88,9 +88,28 @@ describe("viewRegion", () => {
     expect(viewRegion(insertLayer(doc400(), layer("off", 100, 100, 425, -12)), MAX)).toEqual(viewRegion(doc, MAX));
     doc = insertLayer(doc, layer("far", 10, 10, 5000, 5000));
     expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: -64, width: 600, height: 564 });
-    // The frame is always in, however far out.
-    doc = { ...doc, crop: { x: -900, y: 0, width: 10, height: 10, enabled: false } };
-    expect(viewRegion(doc, MAX).x).toBe(-900);
+  });
+
+  it("doesn't grow with the crop frame: past the canvas and layers is only transparency", () => {
+    // Regression: the region followed the frame, so dragging it out resized the GPU's
+    // buffers on every frame (#102).
+    const base = insertLayer(doc400(), layer("off", 100, 100, 420, -10));
+    const region = viewRegion(base, MAX);
+    for (const crop of [
+      { x: 0, y: 0, width: 401, height: 300, enabled: true },
+      { x: 0, y: 0, width: 937, height: 711, enabled: true },
+      { x: -523, y: -17, width: 1200, height: 900, enabled: true },
+      { x: -900, y: 0, width: 10, height: 10, enabled: false },
+      { x: 5000, y: 5000, width: 64, height: 64, enabled: true },
+    ]) {
+      expect(viewRegion({ ...base, crop }, MAX)).toEqual(region);
+    }
+    expect(viewRegion({ ...doc400(), crop: { x: -50, y: -50, width: 600, height: 500, enabled: true } }, MAX)).toEqual({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300,
+    });
   });
 
   it("fits in one texture, keeping what export takes", () => {
@@ -99,6 +118,21 @@ describe("viewRegion", () => {
     expect(r.width).toBe(200);
     expect(r.x).toBeLessThanOrEqual(300);
     expect(r.x + r.width).toBeGreaterThanOrEqual(400);
+  });
+
+  it("fits in one texture when the frame reaches past the layers, keeping the part with something in it", () => {
+    // Layers reach x -200..600; the frame x 450..1450, past everything at its right.
+    let doc = insertLayer(doc400(), layer("left", 100, 100, -150, 150));
+    doc = insertLayer(doc, layer("right", 100, 100, 550, 150));
+    const framed = { ...doc, crop: { x: 450, y: 0, width: 1000, height: 300, enabled: true } };
+    const r = viewRegion(framed, 300);
+    expect(r.width).toBe(300);
+    // The frame's part with layers in it (450..600) stays in.
+    expect(r.x).toBeLessThanOrEqual(450);
+    expect(r.x + r.width).toBe(600);
+    // A frame with nothing in it keeps the canvas.
+    const empty = viewRegion({ ...doc, crop: { x: 3000, y: 0, width: 50, height: 50, enabled: true } }, 400);
+    expect(empty).toEqual({ x: 0, y: 0, width: 400, height: 300 });
   });
 });
 

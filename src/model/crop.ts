@@ -106,19 +106,22 @@ export function moveCropRect(start: Rect, dx: number, dy: number): Rect {
 }
 
 /**
- * The part of the document the screen composites: the canvas, the frame, and the layers
- * that hang off the canvas, so you can see what dragging the frame out would take (#102).
- * Kept within half the canvas's longer side around the canvas (the frame always fits), and
- * within `maxSide`, so a layer flung far away doesn't make the screen slow.
+ * The part of the document the screen composites: the canvas, and the layers that hang off
+ * it, so you can see what dragging the frame out would take (#102). Kept within half the
+ * canvas's longer side around the canvas, and within `maxSide`, so a layer flung far away
+ * doesn't make the screen slow.
+ *
+ * The crop frame doesn't widen it: past the canvas and the layers there is nothing but
+ * transparency, which the screen draws without a composite. If the frame counted, every
+ * step of a drag out past the canvas would resize the GPU's canvas-sized buffers, and
+ * redraw all of them, on every frame.
  */
 export function viewRegion(doc: Doc, maxSide: number): Rect {
   if (doc.width <= 0 || doc.height <= 0) return canvasRect(doc);
-  const out = outputRect(doc);
-  const frame = doc.crop;
-  let minX = Math.min(0, frame ? frame.x : 0);
-  let minY = Math.min(0, frame ? frame.y : 0);
-  let maxX = Math.max(doc.width, frame ? frame.x + frame.width : 0);
-  let maxY = Math.max(doc.height, frame ? frame.y + frame.height : 0);
+  let minX = 0;
+  let minY = 0;
+  let maxX = doc.width;
+  let maxY = doc.height;
   const reach = Math.ceil(Math.max(doc.width, doc.height) / 2);
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
@@ -131,10 +134,19 @@ export function viewRegion(doc: Doc, maxSide: number): Rect {
     maxX = Math.max(maxX, Math.min(doc.width + reach, doc.width + Math.ceil((b.maxX - doc.width) / REGION_STEP) * REGION_STEP));
     maxY = Math.max(maxY, Math.min(doc.height + reach, doc.height + Math.ceil((b.maxY - doc.height) / REGION_STEP) * REGION_STEP));
   }
-  // Too big for one texture: keep the output, and as much around it as fits.
-  [minX, maxX] = fitSpan(minX, maxX, out.x, out.x + out.width, maxSide);
-  [minY, maxY] = fitSpan(minY, maxY, out.y, out.y + out.height, maxSide);
+  // Too big for one texture: keep what export takes (the part of it with anything in it,
+  // or else the canvas), and as much around it as fits.
+  const out = outputRect(doc);
+  [minX, maxX] = fitSpan(minX, maxX, ...keepSpan(minX, maxX, out.x, out.x + out.width, doc.width), maxSide);
+  [minY, maxY] = fitSpan(minY, maxY, ...keepSpan(minY, maxY, out.y, out.y + out.height, doc.height), maxSide);
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/** The part of [outLo, outHi] inside [lo, hi]; the canvas [0, canvasSide] if there is none. */
+function keepSpan(lo: number, hi: number, outLo: number, outHi: number, canvasSide: number): [number, number] {
+  const a = Math.max(lo, outLo);
+  const b = Math.min(hi, outHi);
+  return a < b ? [a, b] : [0, canvasSide];
 }
 
 /** Layers hanging off the canvas grow the screen's region in steps of this many pixels. */

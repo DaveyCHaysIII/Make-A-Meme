@@ -18,21 +18,33 @@ const drawn = (page: Page) => page.evaluate(() => new Promise<void>((r) => reque
 
 /**
  * Drags from `from` by `by` (page pixels) in 8 steps, drawing each, and returns how many
- * render targets were made after the first step (which may set things up).
+ * render targets were made, and composites done, after the first step (which may set
+ * things up).
  */
-async function targetsMadeDuringDrag(page: Page, from: [number, number], by: [number, number]): Promise<number> {
+async function workDuringDrag(page: Page, from: [number, number], by: [number, number]): Promise<{ targets: number; composites: number }> {
   await page.mouse.move(...from);
   await page.mouse.down();
   await page.mouse.move(from[0] + by[0] / 8, from[1] + by[1] / 8);
   await drawn(page);
-  const before = await hooks(page).renderTargets();
+  const targets = await hooks(page).renderTargets();
+  const composites = await hooks(page).composites();
   for (let i = 2; i <= 8; i++) {
     await page.mouse.move(from[0] + (by[0] * i) / 8, from[1] + (by[1] * i) / 8);
     await drawn(page);
   }
-  const made = (await hooks(page).renderTargets()) - before;
+  const made = { targets: (await hooks(page).renderTargets()) - targets, composites: (await hooks(page).composites()) - composites };
   await page.mouse.up();
   return made;
+}
+
+async function targetsMadeDuringDrag(page: Page, from: [number, number], by: [number, number]): Promise<number> {
+  return (await workDuringDrag(page, from, by)).targets;
+}
+
+/** The middle of one of the crop frame's handles, on the page. */
+async function cropHandle(page: Page, handle: string): Promise<[number, number]> {
+  const box = (await page.getByTestId(`crop-handle-${handle}`).boundingBox())!;
+  return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
 test.beforeEach(async ({ page }) => {
@@ -96,4 +108,56 @@ test("Ctrl+Shift+F shows frame timing in the status bar while something moves, a
   await page.mouse.up();
   await page.keyboard.press("Control+Shift+F");
   await expect(timing).toHaveCount(0);
+});
+
+/*
+ * #102 regression: dragging the frame out past the canvas grew the region the screen
+ * composites with it, so every step made two new canvas-sized GPU buffers and composited
+ * every layer into them. On a 4148 × 3319 photo that was slow and took gigabytes of GPU
+ * memory. Only the frame changes, so nothing needs compositing at all.
+ */
+test("dragging a crop handle out past the canvas neither allocates nor composites each frame", async ({ page }) => {
+  await page.keyboard.press("c");
+  // Corner out past the bottom right, with and without Shift.
+  expect(await workDuringDrag(page, await cropHandle(page, "se"), [240, 160])).toEqual({ targets: 0, composites: 0 });
+  await page.keyboard.down("Shift");
+  expect(await workDuringDrag(page, await cropHandle(page, "se"), [160, 80])).toEqual({ targets: 0, composites: 0 });
+  await page.keyboard.up("Shift");
+  // Edges out past the top left: the frame's origin goes negative.
+  expect(await workDuringDrag(page, await cropHandle(page, "w"), [-200, 0])).toEqual({ targets: 0, composites: 0 });
+  expect(await workDuringDrag(page, await cropHandle(page, "n"), [0, -150])).toEqual({ targets: 0, composites: 0 });
+  // And back in again.
+  expect(await workDuringDrag(page, await cropHandle(page, "nw"), [150, 100])).toEqual({ targets: 0, composites: 0 });
+  const frame = (await hooks(page).crop())!;
+  expect(frame.x).toBeLessThan(0);
+  expect(frame.x + frame.width).toBeGreaterThan(400);
+});
+
+test("moving the crop frame off the canvas, and further, neither allocates nor composites each frame", async ({ page }) => {
+  await page.keyboard.press("c");
+  await workDuringDrag(page, await cropHandle(page, "se"), [-200, -150]);
+  const inside = await pagePoint(page, 100, 75);
+  expect(await workDuringDrag(page, inside, [-300, -200])).toEqual({ targets: 0, composites: 0 });
+  const frame = (await hooks(page).crop())!;
+  expect(frame.x + frame.width).toBeLessThanOrEqual(0);
+  // Wholly off the canvas: dragged further out, and back over it.
+  const [x, y] = await pagePoint(page, frame.x + frame.width / 2, frame.y + frame.height / 2);
+  expect(await workDuringDrag(page, [x, y], [-80, 60])).toEqual({ targets: 0, composites: 0 });
+  const [x2, y2] = await pagePoint(page, frame.x - 80 + frame.width / 2, frame.y + 60 + frame.height / 2);
+  expect(await workDuringDrag(page, [x2, y2], [400, 200])).toEqual({ targets: 0, composites: 0 });
+});
+
+test("a layer hanging off the canvas still shows where the frame is dragged out over it", async ({ page }) => {
+  // The photo moved half off the right edge: the region grows to take it in, once.
+  const api = hooks(page);
+  await page.keyboard.press("v");
+  await targetsMadeDuringDrag(page, await pagePoint(page, 200, 150), [200, 0]);
+  await page.keyboard.press("c");
+  expect(await workDuringDrag(page, await cropHandle(page, "e"), [240, 0])).toEqual({ targets: 0, composites: 0 });
+  const frame = (await api.crop())!;
+  expect(frame.x + frame.width).toBeGreaterThan(500);
+  // What export takes there is the photo, not transparency.
+  const out = await api.readOutput();
+  const o = (150 * out.width + 500) * 4;
+  expect(out.data[o + 3]).toBe(255);
 });

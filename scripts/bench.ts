@@ -274,6 +274,20 @@ async function main(): Promise<void> {
         if (i === 29) await page.mouse.up();
       }, idleMs),
     );
+    // Out past the canvas, into the transparent area (the region the screen composites
+    // must not grow with the frame).
+    await frames(page);
+    const out = (await page.getByTestId("crop-handle-se").boundingBox())!;
+    results.push(
+      await measure(page, cdp, "crop frame (handle dragged out past the canvas)", 30, async (i) => {
+        if (i === 0) {
+          await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);
+          await page.mouse.down();
+        }
+        await page.mouse.move(out.x + i * 12, out.y + i * 8);
+        if (i === 29) await page.mouse.up();
+      }, idleMs),
+    );
 
     // Scissors: a closed shape on the sticker, then a point dragged (the cut-out updates live).
     await page.keyboard.press("s");

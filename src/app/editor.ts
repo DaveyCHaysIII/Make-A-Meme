@@ -1076,7 +1076,7 @@ export class Editor {
       const options = { ...this.viewOptions, region };
       const ghostKey = `${options.ghost ? `${options.ghost.layerId}:${options.ghost.alpha}` : ""}|${region.x},${region.y},${region.width},${region.height}`;
       if (
-        doc !== this.composited ||
+        !sameComposite(doc, this.composited) ||
         ghostKey !== this.compositedGhost ||
         gpu.compositor.generation !== this.compositedGeneration
       ) {
@@ -1162,6 +1162,15 @@ function clampSettings(s: BrushSettings): BrushSettings {
     hardness: clamp(s.hardness, 0, 1),
     opacity: clamp(s.opacity, 0.01, 1),
   };
+}
+
+/**
+ * Whether `a` composites to the same pixels as `b`: the crop frame doesn't change what is
+ * composited, only what the screen dims and what export takes, so dragging it redraws the
+ * screen without compositing every layer again (#102).
+ */
+function sameComposite(a: Doc, b: Doc | null): boolean {
+  return !!b && (a === b || (a.layers === b.layers && a.width === b.width && a.height === b.height));
 }
 
 /** How much darker the picture outside what export takes is drawn: in the Crop tool, and in the others (#102). */
