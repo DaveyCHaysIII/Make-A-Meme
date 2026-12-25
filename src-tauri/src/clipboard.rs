@@ -40,6 +40,20 @@ pub fn pack_image(width: usize, height: usize, rgba: &[u8]) -> Result<Vec<u8>, S
     Ok(out)
 }
 
+/// A number that changes whenever anything is put on the clipboard, by any app: Windows'
+/// clipboard sequence number. None where the system has no such counter (Linux), and the
+/// page then compares the picture itself.
+pub fn stamp() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        clipboard_win::seq_num().map(|n| n.get())
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 impl SystemClipboard {
     /// Files copied in the file manager (an empty list when there are none).
     pub fn files(&self) -> Result<Vec<PathBuf>, String> {

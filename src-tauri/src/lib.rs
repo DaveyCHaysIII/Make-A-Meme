@@ -62,7 +62,9 @@ async fn read_dropped_file(path: PathBuf, state: tauri::State<'_, DroppedFiles>)
 }
 
 /// Bytes the page sent: a raw body normally, or an array of numbers where Tauri falls back
-/// to its JSON message channel (seen on Linux).
+/// to its JSON message channel. That happened on every platform while the CSP blocked
+/// Tauri's IPC protocol (its `connect-src` must allow `ipc:` and `http://ipc.localhost`),
+/// and made every big transfer (clipboard, files, fonts) slow; kept for safety.
 fn body_bytes(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
     match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.clone()),
@@ -103,15 +105,26 @@ async fn read_clipboard_files(app: tauri::AppHandle) -> Result<Vec<PathBuf>, Str
     Ok(paths)
 }
 
-/// Puts the finished meme on the clipboard: straight-alpha RGBA rows in the body, with
-/// `width` and `height` headers.
+/// Puts an image on the clipboard: straight-alpha RGBA rows in the body, with `width` and
+/// `height` headers. Returns the clipboard's stamp just after (see `clipboard_stamp`).
 #[tauri::command]
-async fn write_clipboard_image(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn write_clipboard_image(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<u32>, String> {
     let (width, height) = (header_usize(&request, "width")?, header_usize(&request, "height")?);
     let rgba = body_bytes(&request)?;
-    tauri::async_runtime::spawn_blocking(move || app.state::<SystemClipboard>().write_image(width, height, rgba))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<SystemClipboard>().write_image(width, height, rgba)?;
+        Ok(clipboard::stamp())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A number that changes whenever anything is put on the clipboard, or None where the system
+/// has none. Ctrl+V compares it with the one from copying a layer, so it can paste the layer
+/// without reading the picture back (#119 follow-up).
+#[tauri::command]
+fn clipboard_stamp() -> Option<u32> {
+    clipboard::stamp()
 }
 
 /// Shows the Save dialog and remembers the path picked, so `write_saved_file` may write it.
@@ -341,6 +354,7 @@ pub fn run() {
             read_clipboard_image,
             read_clipboard_files,
             write_clipboard_image,
+            clipboard_stamp,
             pick_save_path,
             write_saved_file,
             pick_project_path,

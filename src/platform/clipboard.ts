@@ -13,7 +13,10 @@ export type ClipboardContent =
   | { kind: "files"; files: File[] }
   | { kind: "none" };
 
-/** Raw bytes from Rust arrive as an ArrayBuffer, or as numbers where Tauri falls back to JSON. */
+/**
+ * Raw bytes from Rust arrive as an ArrayBuffer, or as numbers where Tauri falls back to its
+ * JSON channel (it did everywhere while the CSP blocked its IPC protocol, #129).
+ */
 function bytesOf(data: ArrayBuffer | number[]): Uint8Array<ArrayBuffer> {
   return data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
 }
@@ -65,12 +68,37 @@ async function readBrowserClipboard(): Promise<ClipboardContent> {
  * Puts the finished meme on the clipboard. `png` encodes it for the browser build, which
  * can only copy encoded images; the desktop app sends the raw pixels to Rust.
  */
-export async function writeClipboardImage(image: RgbaImage, png: () => Promise<Blob>): Promise<void> {
+export async function writeClipboardImage(image: RgbaImage, png: () => Promise<Blob>): Promise<ClipboardStamp> {
   if (!isTauri()) {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
-    return;
+    return browserStamp;
   }
   const { invoke } = await import("@tauri-apps/api/core");
   const body = image.data instanceof Uint8Array ? image.data : new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength);
-  await invoke("write_clipboard_image", body, { headers: { width: String(image.width), height: String(image.height) } });
+  return invoke<ClipboardStamp>("write_clipboard_image", body, { headers: { width: String(image.width), height: String(image.height) } });
+}
+
+/**
+ * A number that changes whenever anything is put on the clipboard (Windows' clipboard
+ * sequence number), or null where there is none (Linux, the browser build). Cheap: nothing
+ * is read from the clipboard.
+ */
+export type ClipboardStamp = number | null;
+
+/** Browser build only: the stamp tests make the clipboard report (none by default). */
+let browserStamp: ClipboardStamp = null;
+
+/** Browser build only (tests): what the clipboard's stamp reads, as a Windows PC would report it. */
+export function setBrowserClipboardStamp(stamp: ClipboardStamp): void {
+  browserStamp = stamp;
+}
+
+export async function clipboardStamp(): Promise<ClipboardStamp> {
+  if (!isTauri()) return browserStamp;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<ClipboardStamp>("clipboard_stamp");
+  } catch {
+    return null;
+  }
 }
