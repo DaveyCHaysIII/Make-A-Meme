@@ -1,4 +1,4 @@
-# QA: Free-form testing before 1.0  (issue #121, PR #<number>)
+# QA: Free-form testing before 1.0  (issue #121, PR #122)
 
 Build: install the latest `dev-<sha>` pre-release from GitHub Releases.
 
