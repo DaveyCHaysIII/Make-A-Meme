@@ -112,6 +112,19 @@ describe("viewRegion", () => {
     });
   });
 
+  it("takes in a layer past the reach where the frame takes it, so the screen shows what export takes", () => {
+    // Reach is 200: a sticker at x 950..1050 is past it.
+    const doc = insertLayer(doc400(), layer("far", 100, 100, 1000, 150));
+    expect(viewRegion(doc, MAX)).toEqual({ x: 0, y: 0, width: 600, height: 300 });
+    const framed = (width: number) => viewRegion({ ...doc, crop: { x: 0, y: 0, width, height: 300, enabled: true } }, MAX);
+    // Short of it: no change.
+    expect(framed(900)).toEqual(viewRegion(doc, MAX));
+    // Over it: the region reaches it, in 64-pixel steps.
+    const over = framed(1100);
+    expect(over.x + over.width).toBeGreaterThanOrEqual(1050);
+    expect(framed(1110)).toEqual(over);
+  });
+
   it("fits in one texture, keeping what export takes", () => {
     const doc = { ...insertLayer(doc400(), layer("off", 100, 100, 420, 150)), crop: { x: 300, y: 0, width: 100, height: 300, enabled: true } };
     const r = viewRegion(doc, 200);
@@ -127,9 +140,11 @@ describe("viewRegion", () => {
     const framed = { ...doc, crop: { x: 450, y: 0, width: 1000, height: 300, enabled: true } };
     const r = viewRegion(framed, 300);
     expect(r.width).toBe(300);
-    // The frame's part with layers in it (450..600) stays in.
+    // The frame's part with layers in it (450..600, in 64-pixel steps) stays in.
     expect(r.x).toBeLessThanOrEqual(450);
-    expect(r.x + r.width).toBe(600);
+    expect(r.x + r.width).toBeGreaterThanOrEqual(600);
+    // A frame dragged a few pixels doesn't move the region.
+    expect(viewRegion({ ...framed, crop: { ...framed.crop, x: 455, width: 1003 } }, 300)).toEqual(r);
     // A frame with nothing in it keeps the canvas.
     const empty = viewRegion({ ...doc, crop: { x: 3000, y: 0, width: 50, height: 50, enabled: true } }, 400);
     expect(empty).toEqual({ x: 0, y: 0, width: 400, height: 300 });

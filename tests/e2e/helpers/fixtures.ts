@@ -75,6 +75,7 @@ export function hooks(page: Page) {
     imageCounts: () => call("imageCounts"),
     renderTargets: () => call("renderTargets"),
     composites: () => call("composites"),
+    screenRegion: () => call("screenRegion"),
     checkImages: () => call("checkImages"),
     jpegSettled: () => call("jpegSettled"),
     jpegPixels: (name: string) => call("jpegPixels", name),

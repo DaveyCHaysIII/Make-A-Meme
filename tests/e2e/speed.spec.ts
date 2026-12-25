@@ -5,7 +5,7 @@
  */
 import { type Page } from "@playwright/test";
 import { expect, test } from "./helpers/test";
-import { hooks, openApp, openWithDialog, pngFile } from "./helpers/fixtures";
+import { hooks, openApp, openWithDialog, pngFile, solid } from "./helpers/fixtures";
 
 async function pagePoint(page: Page, x: number, y: number): Promise<[number, number]> {
   const box = (await page.getByTestId("canvas").boundingBox())!;
@@ -160,4 +160,28 @@ test("a layer hanging off the canvas still shows where the frame is dragged out 
   const out = await api.readOutput();
   const o = (150 * out.width + 500) * 4;
   expect(out.data[o + 3]).toBe(255);
+});
+
+test("a layer far off the canvas shows on screen once the frame is dragged over it", async ({ page }) => {
+  const api = hooks(page);
+  // Past the reach (half the canvas's longer side): the screen leaves it out at first.
+  await api.addRawLayer(solid(50, 50, [0, 200, 0, 255]), { name: "far", transform: { x: 1000, y: 150, scaleX: 1, scaleY: 1, rotation: 0 } });
+  const before = await api.screenRegion();
+  expect(before.x + before.width).toBeLessThan(975);
+  // Zoomed out, so the drag fits on the page.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+Minus");
+  await page.keyboard.press("c");
+  // Out to just short of it: nothing to composite.
+  const [hx, hy] = await cropHandle(page, "e");
+  const zoom = (await api.view()).zoom;
+  expect(await workDuringDrag(page, [hx, hy], [560 * zoom, 0])).toEqual({ targets: 0, composites: 0 });
+  expect(await api.screenRegion()).toEqual(before);
+  // On over it: the screen takes it in, as export does.
+  await workDuringDrag(page, await cropHandle(page, "e"), [100 * zoom, 0]);
+  const frame = (await api.crop())!;
+  expect(frame.x + frame.width).toBeGreaterThan(1025);
+  const after = await api.screenRegion();
+  expect(after.x + after.width).toBeGreaterThanOrEqual(1025);
+  const out = await api.readOutput();
+  expect(out.data[(150 * out.width + 1000) * 4 + 1]).toBe(200);
 });

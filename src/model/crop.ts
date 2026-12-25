@@ -108,32 +108,42 @@ export function moveCropRect(start: Rect, dx: number, dy: number): Rect {
 /**
  * The part of the document the screen composites: the canvas, and the layers that hang off
  * it, so you can see what dragging the frame out would take (#102). Kept within half the
- * canvas's longer side around the canvas, and within `maxSide`, so a layer flung far away
- * doesn't make the screen slow.
+ * canvas's longer side around the canvas, except where the crop frame takes in a layer
+ * further out, and within `maxSide`, so a layer flung far away doesn't make the screen slow.
  *
- * The crop frame doesn't widen it: past the canvas and the layers there is nothing but
- * transparency, which the screen draws without a composite. If the frame counted, every
- * step of a drag out past the canvas would resize the GPU's canvas-sized buffers, and
- * redraw all of them, on every frame.
+ * The frame itself doesn't widen it: past the layers there is nothing but transparency,
+ * which the screen draws without a composite. If the frame counted, every step of a drag
+ * out past the canvas would resize the GPU's canvas-sized buffers and composite every
+ * layer again. Everything grows in steps of REGION_STEP for the same reason.
  */
 export function viewRegion(doc: Doc, maxSide: number): Rect {
   if (doc.width <= 0 || doc.height <= 0) return canvasRect(doc);
-  let minX = 0;
-  let minY = 0;
-  let maxX = doc.width;
-  let maxY = doc.height;
+  const frame = doc.crop;
+  const region: Bounds = { minX: 0, minY: 0, maxX: doc.width, maxY: doc.height };
   const reach = Math.ceil(Math.max(doc.width, doc.height) / 2);
+  const near: Bounds = { minX: -reach, minY: -reach, maxX: doc.width + reach, maxY: doc.height + reach };
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     const b = layerBounds(layer.transform, layer.width, layer.height);
     if (![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) continue;
-    // In steps of REGION_STEP, so dragging a layer off the canvas doesn't make the GPU
-    // reallocate its buffers on every frame.
-    minX = Math.min(minX, Math.max(-reach, Math.floor(b.minX / REGION_STEP) * REGION_STEP));
-    minY = Math.min(minY, Math.max(-reach, Math.floor(b.minY / REGION_STEP) * REGION_STEP));
-    maxX = Math.max(maxX, Math.min(doc.width + reach, doc.width + Math.ceil((b.maxX - doc.width) / REGION_STEP) * REGION_STEP));
-    maxY = Math.max(maxY, Math.min(doc.height + reach, doc.height + Math.ceil((b.maxY - doc.height) / REGION_STEP) * REGION_STEP));
+    const stepped = stepOut(b, doc.width, doc.height);
+    // Towards it, as far as the reach.
+    region.minX = Math.min(region.minX, Math.max(near.minX, stepped.minX));
+    region.minY = Math.min(region.minY, Math.max(near.minY, stepped.minY));
+    region.maxX = Math.max(region.maxX, Math.min(near.maxX, stepped.maxX));
+    region.maxY = Math.max(region.maxY, Math.min(near.maxY, stepped.maxY));
+    // What the frame takes of a layer further out than that, so the screen shows it too.
+    // (In steps too: the part changes with every step of a drag across the layer.)
+    const taken = frame && overlap(b, { minX: frame.x, minY: frame.y, maxX: frame.x + frame.width, maxY: frame.y + frame.height });
+    if (taken) {
+      const t = stepOut(taken, doc.width, doc.height);
+      if (taken.minX < near.minX) region.minX = Math.min(region.minX, t.minX);
+      if (taken.minY < near.minY) region.minY = Math.min(region.minY, t.minY);
+      if (taken.maxX > near.maxX) region.maxX = Math.max(region.maxX, t.maxX);
+      if (taken.maxY > near.maxY) region.maxY = Math.max(region.maxY, t.maxY);
+    }
   }
+  let { minX, minY, maxX, maxY } = region;
   // Too big for one texture: keep what export takes (the part of it with anything in it,
   // or else the canvas), and as much around it as fits.
   const out = outputRect(doc);
@@ -142,11 +152,42 @@ export function viewRegion(doc: Doc, maxSide: number): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-/** The part of [outLo, outHi] inside [lo, hi]; the canvas [0, canvasSide] if there is none. */
+interface Bounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/**
+ * `b` rounded out to whole steps of REGION_STEP from the canvas's edges: from its left and
+ * top edges towards the left and top, from its right and bottom edges towards the right and
+ * bottom, so a layer just inside the canvas doesn't widen it.
+ */
+function stepOut(b: Bounds, width: number, height: number): Bounds {
+  return {
+    minX: Math.floor(b.minX / REGION_STEP) * REGION_STEP,
+    minY: Math.floor(b.minY / REGION_STEP) * REGION_STEP,
+    maxX: width + Math.ceil((b.maxX - width) / REGION_STEP) * REGION_STEP,
+    maxY: height + Math.ceil((b.maxY - height) / REGION_STEP) * REGION_STEP,
+  };
+}
+
+/** The part of `a` inside `b`, or null if they don't overlap. */
+function overlap(a: Bounds, b: Bounds): Bounds | null {
+  const r = { minX: Math.max(a.minX, b.minX), minY: Math.max(a.minY, b.minY), maxX: Math.min(a.maxX, b.maxX), maxY: Math.min(a.maxY, b.maxY) };
+  return r.minX < r.maxX && r.minY < r.maxY ? r : null;
+}
+
+/**
+ * The part of [outLo, outHi] inside [lo, hi], rounded out to steps of REGION_STEP so a frame
+ * dragged a pixel at a time doesn't move the region every frame; the canvas [0, canvasSide]
+ * if there is none.
+ */
 function keepSpan(lo: number, hi: number, outLo: number, outHi: number, canvasSide: number): [number, number] {
-  const a = Math.max(lo, outLo);
-  const b = Math.min(hi, outHi);
-  return a < b ? [a, b] : [0, canvasSide];
+  const a = Math.max(lo, Math.floor(outLo / REGION_STEP) * REGION_STEP);
+  const b = Math.min(hi, Math.ceil(outHi / REGION_STEP) * REGION_STEP);
+  return a < b && outLo < hi && outHi > lo ? [a, b] : [0, canvasSide];
 }
 
 /** Layers hanging off the canvas grow the screen's region in steps of this many pixels. */

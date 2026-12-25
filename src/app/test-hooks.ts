@@ -76,6 +76,8 @@ export interface TestHooks {
   renderTargets(): number;
   /** How many times the document has been composited so far (screen, export and reads). */
   composites(): number;
+  /** The part of the document the screen composited last, canvas px. */
+  screenRegion(): { x: number; y: number; width: number; height: number };
   /**
    * The composited document; with `preview`, the preview document (a drag in progress).
    * Never includes view-only aids such as the Scissors ghost unless `ghost` is passed.
@@ -180,6 +182,10 @@ export function installTestHooks(editor: Editor): void {
     },
     composites() {
       return editor.compositor.generation;
+    },
+    screenRegion() {
+      editor.render();
+      return { ...editor.compositor.lastRegion };
     },
     crop() {
       const c = editor.doc.crop;
